@@ -88,3 +88,19 @@ def test_out_of_contact_assemblies_are_never_scrapped():
     memo = {}
     keeper.wear_per_tick([_asm("a", "s1", 0.9)], 100, memo)
     assert keeper.wear_per_tick([_asm("a", "s1", 0.9), beacon], 110, memo) == 0.0
+
+
+def test_fast_dying_station_is_scrapped_for_salvage_before_it_vanishes():
+    # powersat-1: 18% at tick 6348, 7% at 6370, gone at 6380, never under the 5% wreck line on a pulse.
+    memo = {"health_snapshot": {"tick": 6340, "health": {"asm-9": 0.26}}, "bound:asm-9": "fdir_x", "repair:asm-9": 6340}
+    assert keeper.plan([_asm("asm-9", "powersat-1", 0.18)], 6348, "fdir_x", memo) == []   # first low reading
+    memo["health_snapshot"] = {"tick": 6348, "health": {"asm-9": 0.18}}
+    todo = keeper.plan([_asm("asm-9", "powersat-1", 0.10)], 6356, "fdir_x", memo)
+    assert _kinds(todo) == [("scrap_assembly", "asm-9")] and todo[0][2]
+
+
+def test_low_but_stable_station_is_not_scrapped():
+    memo = {"health_snapshot": {"tick": 6340, "health": {"asm-9": 0.181}}, "bound:asm-9": "fdir_x", "repair:asm-9": 6340}
+    for tick in (6348, 6356):   # 0.01%/tick: hundreds of ticks left, keep earning
+        assert ("scrap_assembly", "asm-9") not in _kinds(keeper.plan([_asm("asm-9", "powersat-1", 0.18)], tick, "fdir_x", memo))
+        memo["health_snapshot"] = {"tick": tick, "health": {"asm-9": 0.18}}

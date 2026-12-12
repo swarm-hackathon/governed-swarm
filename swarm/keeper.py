@@ -5,6 +5,8 @@ Every pass reads the newest telemetry pulse from the stream ($0) and, per off-Ea
      that hits our other craft (beam-station-1 at tick 4557, lifter-3 at tick 4479).
   2. spent rocket worn below 50%: scrap it before it becomes the next uncontrolled wreck. Its metal and
      parts stay at the node, where the onboard auto_repair of our stations can use them for $0.
+  2b. dying fast (below 20% and on course to reach zero within ~24 ticks): scrap it for its metal and
+     parts. powersat-1 went 18% -> 7% -> gone in 32 ticks (tick 6348-6380) and left nothing to salvage.
   3. not on the current onboard program: bind it (and switch stations on once).
   4. station below 90% health: ask for a repair at most once per REPAIR_EVERY ticks
      (free off Earth when structural parts are at the node; the receipt says if they are not).
@@ -21,6 +23,8 @@ from swarm.dispatcher import submit_once
 
 WRECK_HEALTH = 0.05
 SPENT_STAGE_HEALTH = 0.50
+DOOMED_HEALTH = 0.20       # below this, a fast-falling asset is scrapped for salvage before it vanishes
+DOOMED_TICKS = 24          # ...when its own wear rate puts zero health this close (about 3 fast passes)
 REPAIR_BELOW = 0.90
 REPAIR_EVERY = 30          # ticks between repair requests for one assembly
 PASS_SECONDS = 75          # about 30 ticks
@@ -38,6 +42,15 @@ def known_health(a):
     """Numeric health if the pulse carries one, else None (never 0: a missing field is not a wreck)."""
     h = a.get("health")
     return float(h) if isinstance(h, (int, float)) and not isinstance(h, bool) else None
+
+
+def ticks_left(aid, health, tick, memo):
+    """Ticks until zero health at this assembly's own wear rate since the last pass; None if not falling."""
+    last = memo.get("health_snapshot") or {}
+    before, t0 = (last.get("health") or {}).get(aid), last.get("tick")
+    if before is None or t0 is None or tick <= t0 or before <= health:
+        return None
+    return health / ((before - health) / (tick - t0))
 
 
 def plan(assemblies, tick, program, memo):
@@ -58,6 +71,11 @@ def plan(assemblies, tick, program, memo):
             why = "%s is a wreck (health %.0f%%): scrap it into metal before it shatters into debris" % (name, health * 100)
         elif is_stage(a) and health < SPENT_STAGE_HEALTH:
             why = "spent rocket %s is down to %.0f%% health: scrap it while it still yields parts" % (name, health * 100)
+        elif health < DOOMED_HEALTH:
+            left = ticks_left(aid, health, tick, memo)
+            if left is not None and left <= DOOMED_TICKS:
+                why = "%s is at %.0f%% and about %d ticks from zero: scrap it for salvage before it is lost" % (
+                    name, health * 100, left)
         if why:
             # Scrapping is irreversible: it needs a numeric low reading on two consecutive pulses.
             first = memo.get("low:" + aid)
