@@ -173,3 +173,14 @@ def test_gate_fails_open_to_the_supervisor(gov, monkeypatch):
     monkeypatch.setattr(gov, "log_decision", broken)
     assert sup.check("flight", LAUNCH, 0.0, (0, 180), site_ready=True, vehicle_ready=True)                      # still allowed
     assert not sup.check("flight", dict(LAUNCH, weather_override=True), 0.0, (0, 180), site_ready=True, vehicle_ready=True)  # still blocked
+
+
+def test_budget_survives_a_restart(tmp_path):
+    from swarm.state import State
+    st = State(tmp_path / "swarm.db")
+    st.pulse["cash"] = 5_000_000
+    trade = {"kind": "spot_trade", "node_id": "earth", "commodity": "lox", "delta_tonnes": 10}
+    assert Supervisor(st).check("industry", trade, 300_000)
+    assert Supervisor(st).check("industry", trade, 150_000)          # a new process: 450k of 500k used
+    assert not Supervisor(st).check("industry", trade, 100_000)      # a third process cannot refill the budget
+    assert Supervisor(st).spent["industry"] == 450_000

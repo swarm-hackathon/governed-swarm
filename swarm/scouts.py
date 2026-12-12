@@ -346,7 +346,12 @@ def main(argv):
             res = cycle(lambda p: api._call("GET", p, retry=True), gov=sup.gov, use_llm="--no-llm" not in argv,
                         planner=_planner())
             sent, held = act(res, api, state, sup, Dispatcher(api, sup.gov), live)
-            (RUNS / "opportunities.json").write_text(json.dumps(dict(res, tick=who["tick"], sent=sent, held=held), indent=1))
+            # The crew reads opportunities.json (swarm/crew.py _opps): a plain list, best first.
+            (RUNS / "opportunities.json").write_text(json.dumps(
+                [{"title": p["title"], "why": p["why"], "expected_usd": round(p["est_payoff_usd"] - p["est_cost_usd"]),
+                  "est_cost_usd": round(p["est_cost_usd"]), "distance_km": round(p["distance_km"]), "tick": who["tick"]}
+                 for p in res["proposals"]], indent=1))
+            (RUNS / "scout_cycle.json").write_text(json.dumps(dict(res, tick=who["tick"], sent=sent, held=held), indent=1))
             print("[scouts] tick %s: %d agents (%s), %d proposals, sent %d, held %d" % (
                 who["tick"], len(res["agents"]), ", ".join("d%d %s" % (a["depth"], a["source"]) for a in res["agents"]),
                 len(res["proposals"]), len(sent), len(held)), flush=True)
