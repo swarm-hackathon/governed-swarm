@@ -5,7 +5,7 @@ Mission 2: build a power satellite kit and a replacement rocket, launch the kit,
 bind site autonomy. Each phase's proposals are built when the phase starts, because later phases
 need ids the sim returned for earlier ones (the rocket, the deployed satellite)."""
 import asyncio
-from swarm import receipts, replan
+from swarm import receipts, strategist
 from swarm.agents import flight, industry, navigation, site
 
 MISSION = "m2"
@@ -109,12 +109,10 @@ class Planner:
 
     def on_failure(self, phase, why):
         receipts.write("planner", {"phase": phase}, why, False)
-        advice = replan.advise(phase, why, self.state.pulse)
-        # Advisory only: the decision is logged; a retry happens on the next run with a new attempt key.
-        receipts.write("replanner", {"phase": phase, "decision": advice["decision"],
-                                     "wait_ticks": advice["wait_ticks"]},
-                       advice["reason"], advice["decision"] != "stop",
-                       {"model": advice["model"], "tick": self.state.pulse.get("tick")})
+        # Lane 4 strategist (Fable 5.2, Durable first, then Anthropic). It writes its own receipt.
+        # Advisory only: a retry happens on the next run with a new attempt key.
+        advice = strategist.advise({"kind": "failure", "phase": phase, "failure": why,
+                                    "telemetry": self.state.pulse})
         print("STOPPED at %s: %s\n  re-planner (%s): %s, %s" % (
-            phase, why, advice["model"], advice["decision"], advice["reason"]))
+            phase, why, advice.get("model"), advice["decision"], advice["reason"]))
         return advice
