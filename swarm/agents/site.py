@@ -36,6 +36,11 @@ POWER_SAT_5 = {"name": "power_sat_5", "frame": "frame_orbital",
 # without the radiator it is 29 vs 16 and the bus would climb the way the first lifter's did.
 SHIPYARD = {"name": "yard_mk1", "frame": "frame_orbital",
             "modules": ["shipyard_core", "solar_array", "radiator"]}
+# Fallback if Earth spot will not sell refined_rare / zero_g_semiconductors (the spot_trade spec says Earth
+# sells "terrestrial propellants/alloys/parts"): add a processor and make both in orbit from rare_earths
+# and silicon. 13.1 t. Power: 240 kW arrays (158 kW in LEO) vs about 113 kW. Heat: about 106 vs 196 kW.
+REFINERY_YARD = {"name": "yard_refinery", "frame": "frame_orbital",
+                 "modules": ["shipyard_core", "processor", "solar_array", "solar_array", "radiator"]}
 YARD_LABEL = "yard-1"
 BOM_FIELDS = {"fab_avionics_t": "avionics", "fab_parts_t": "structural_parts", "fab_rare_t": "refined_rare",
               "fab_semiconductors_t": "zero_g_semiconductors", "fab_thorium_t": "thorium_isotopes",
@@ -121,10 +126,32 @@ def bom(modules_catalog, bp):
     return need
 
 
-def build_yard_kit(spaceport_id, est_cost):
-    """Two batches: register, then build (order inside one batch is not guaranteed)."""
-    return [({"kind": "register_blueprint", **SHIPYARD}, 0.0),
-            ({"kind": "build_assembly", "blueprint_id": SHIPYARD["name"], "node_id": spaceport_id,
+def raw_inputs(need):
+    """Replace refined_rare and zero_g_semiconductors in a BOM with the Earth raw materials that make them.
+
+    Recipes: refine_rare_earths 1.6 rare_earths -> 0.48 refined_rare (processor);
+    fabricate_zero_g_semiconductors 0.35 refined_rare + 0.9 silicon -> 0.55 (shipyard_core).
+    Returns (cargo to fly, [(recipe, tonnes of output wanted), ...] in the order to run them).
+    """
+    out = {c: t for c, t in need.items() if c not in ("refined_rare", "zero_g_semiconductors")}
+    semis = need.get("zero_g_semiconductors", 0.0)
+    refined = need.get("refined_rare", 0.0) + semis * 0.35 / 0.55
+    if refined:
+        out["rare_earths"] = round(refined * 1.6 / 0.48 * 1.05, 2)  # 5% spare for warm-up losses
+    if semis:
+        out["silicon"] = round(semis * 0.9 / 0.55 * 1.05, 2)
+    return out, [("refine_rare_earths", round(refined, 3)), ("fabricate_zero_g_semiconductors", semis)]
+
+
+def run_recipe(assembly_id, recipe):
+    return [({"kind": "set_policy", "assembly_id": assembly_id, "recipe": recipe, "enabled": True,
+              "duty_cycle": 1.0}, 0.0)]
+
+
+def build_yard_kit(spaceport_id, est_cost, bp=None):
+    bp = bp or SHIPYARD
+    return [({"kind": "register_blueprint", **bp}, 0.0),
+            ({"kind": "build_assembly", "blueprint_id": bp["name"], "node_id": spaceport_id,
               "packed": True, "label": YARD_LABEL}, est_cost)]
 
 
