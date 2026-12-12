@@ -9,7 +9,7 @@ SCOPE = {
     "industry": {"spot_trade", "refuel_assembly", "post_market_order", "cancel_market_order", "build_assembly"},
     "navigation": set(),
     # P2P services (software licences etc.). $0 budget: it may list and accept, never pay.
-    "market": {"publish_service_listing", "accept_p2p_contract", "send_comms"},
+    "market": {"publish_service_listing", "accept_p2p_contract", "send_comms", "set_earth_pad_tariff", "set_peering_policy"},
     # Idea swarm (swarm/crew.py): market moves; paid ones also need treasury.approve_crew.
     "crew": {"send_comms", "publish_service_listing", "cancel_listing", "post_market_order", "cancel_market_order",
              "propose_p2p_contract"},
