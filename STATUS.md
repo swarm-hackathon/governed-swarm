@@ -1,15 +1,15 @@
-# Durable Dudes status (14:31 PT, tick 5011)
+# Durable Dudes status (14:41 PT, tick 5258)
 
 Auto-generated every 10 min by Lane 1 (`python -m swarm.statuscheck`). Free reads only.
 
 | | |
 |---|---|
-| NEV | $3,321,966 (start $4,159,271, -20.1%) |
-| Rank | 64 of 108 |
-| Cash | $3,315,238 |
+| NEV | $3,290,052 (start $4,159,271, -20.9%) |
+| Rank | 65 of 113 |
+| Cash | $3,157,340 |
 | Off-Earth assets | $6,214 |
 | Revenue (power / compute) | $0 / $0 |
-| Leaders | 1 Banjo Aeronautics $63.5M; 2 Starbound $38.1M; 3 Orbital Foundry $27.3M |
+| Leaders | 1 Banjo Aeronautics $47.2M; 2 Team Kevin #1 $36.2M; 3 Starbound $34.1M |
 
 ## Assets in space
 - none
@@ -20,43 +20,41 @@ Auto-generated every 10 min by Lane 1 (`python -m swarm.statuscheck`). Free read
 - `lst-41382` survey_intel $250.0
 
 ## Contracts
-- `p2p-43112` expired from co-36926, $1.0: commodity_delivery
-- `p2p-43113` expired from co-36926, $1.0: haulage
-- `p2p-43114` expired from co-36926, $1.0: power_sla
-- `p2p-43115` expired from co-36926, $1.0: survey_data_transfer
 - `p2p-43670` completed from co-36982, $5000.0: blueprint_license
+- `p2p-44523` completed from co-36982, $400.0: software_license
 
 ## Open RFPs
 - none open
 
 ## Agent swarm
 
-- Think loop: 16 cycles (16 hold), 4 proposals sent to the team, 1 contracts auto-accepted
-- PRs merged: 40; open: 0
+- Think loop: 19 cycles (19 hold), 4 proposals sent to the team, 1 contracts auto-accepted
+- PRs merged: 44; open: 0
 
 | Agent | Allowed | Blocked |
 |---|---|---|
-| flight | 17 | 0 |
+| flight | 25 | 8 |
 | industry | 28 | 0 |
+| intel | 2 | 0 |
 | market | 9 | 2 |
 | planner | 0 | 4 |
 | replanner | 1 | 1 |
 | sim | 2 | 1 |
 | site | 25 | 0 |
-| strategist | 22 | 0 |
+| strategist | 25 | 0 |
 | think | 0 | 8 |
 
 ## Think loop (last decisions)
-- [think] tick 4752: hold (claude-fable-5-2 via anthropic) Every satellite route is blocked: there are no sell orders for refined_rare, zero_g_semiconductors or rare_earths, power is at 408% and compute at 1046% of demand, and LEO debris risk is 100%. Holding $3,320,629 in cash does not lower NEV, whi
-- [think] tick 4874: hold (claude-fable-5-2 via anthropic) All satellite routes remain blocked: no sell orders for refined_rare, zero_g_semiconductors or rare_earths, power is at 406% and compute at 1212% of demand capacity, and LEO debris risk is 100%. Cash of $3,320,351 held does not lower NEV, wher
-- [think] tick 4994: hold (claude-fable-5-2 via anthropic) Every satellite route is still blocked: there are no sell orders for refined_rare, zero_g_semiconductors or rare_earths, power is at 334% and compute at 848% of demand capacity, and LEO debris risk is 100%. Holding $3,315,265 does not lower NE
+- [think] tick 5115: hold (claude-fable-5-2 via anthropic) Every new satellite route is still blocked: there are no sell orders for refined_rare, zero_g_semiconductors or rare_earths, power is at 184% and compute at 378% of demand capacity, and debris risk is 100% at all three LEO nodes. Holding $3,15
+- [think] tick 5166: hold (claude-fable-5-2 via anthropic) Every satellite route is still blocked: no sell orders for refined_rare, zero_g_semiconductors or rare_earths, power is at 148% and compute at 339% of demand capacity, and debris risk is 85-100% at the LEO nodes we can reach. Holding $3,157,74
+- [think] tick 5243: hold (claude-fable-5-2 via anthropic) Every satellite route is still blocked (no sell orders for refined_rare, zero_g_semiconductors or rare_earths), power is at 157% and compute at 380% of demand capacity, and LEO debris risk is 100% at the nodes we can reach. Holding $3,157,340 
 
 ## Latest sim receipts
+- 5167: sent comms message msg-44522
+- 5167: proposed P2P contract p2p-44523 to co-36927 ($400)
+- 5021: packed payload kit 'powersat-1' (kit-44178, blueprint PowerSat-1T (licensed), 9.8t) at earth_pacific_sea_beta for $157480
 - 4980: unknown blueprint 'bp-41578'
 - 4925: sent comms message msg-43882
-- 4881: sent comms message msg-43760
-- 4833: proposed P2P contract p2p-43670 to co-36919 ($5000)
-- 4636: accepted P2P contract p2p-43115 ($1 escrowed)
 
 ## Latest events
 - 4636 [info] P2P contract p2p-43115 activated between co-36926 and co-36982 ($1 escrowed)
