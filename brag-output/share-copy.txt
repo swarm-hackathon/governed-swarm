@@ -1,0 +1,3 @@
+Our AI tried to launch a rocket with weather_override: true. The supervisor said no and wrote a receipt. Governed Swarm: Claude plans, a supervisor checks every action, and deterministic flight code does the flying. 104 actions allowed, 16 blocked, all on the record.
+
+Durable Dudes: Sriram Santhanam, Guha Janakiraman, Lokesh LKS, Prajit Rahul Selvam, Tikka Nagi.
