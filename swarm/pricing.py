@@ -39,7 +39,8 @@ def step(api, sup, st):
     elif tick - last_change >= IDLE_TICKS:
         new = max(FLOOR, price - STEP)
     mine = [l for l in api._call("GET", "/v1/p2p/listings", retry=True).get("listings", [])
-            if l.get("company_id") == OUR_ID and ("Debris Shield" in l.get("description", ""))]
+            if l.get("company_id") == OUR_ID and l.get("description", "").startswith("Durable Dudes Debris Shield")]
+    # Only the plain shield listing is ours to price; bundles that include the shield (e.g. Guha's Survival Bundle) stay.
     ok_listing = [l for l in mine if PROGRAM in l["description"] and l["unit_price"] == new]
     if not ok_listing or len(mine) > 1:
         for l in mine:

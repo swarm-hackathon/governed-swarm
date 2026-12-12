@@ -106,7 +106,8 @@ def accept_paying_contracts(api, state, sup, live):
         kind = str((c.get("terms") or {}).get("kind", "")).lower() if isinstance(c.get("terms"), dict) else ""
         prog = str((c.get("terms") or {}).get("program_id") or (c.get("terms") or {}).get("blueprint_id") or "").lower() \
             if isinstance(c.get("terms"), dict) else ""
-        floor = max([0.9 * price for desc, price in asks if prog and prog in desc], default=0.0)
+        # cheapest listing naming the program sets the floor (a bundle that includes it may cost more)
+        floor = min([0.9 * price for desc, price in asks if prog and prog in desc], default=0.0)
         ok = (proposer and proposer != OUR_ID and pay > 0 and pay >= floor and kind not in OBLIGATIONS
               and any(k in terms for k in SAFE_TERMS))
         action = {"kind": "accept_p2p_contract", "contract_id": cid}
