@@ -24,12 +24,14 @@ from ..config import Config
 from ..db import Store
 from ..ingestor import Ingestor
 from . import actions as A
+from .governor import Governor
 
 log = logging.getLogger("groundseg.daemon")
 
 MARKET_EVERY_TICKS = 8
 LEADERBOARD_EVERY_TICKS = 32
 ALERT_DEDUP_TICKS = 16
+RECEIPT_TIMEOUT_TICKS = 8
 
 
 @dataclass
@@ -98,6 +100,7 @@ class Daemon:
         self.client = SpaceRaceClient(cfg, source="daemon")
         self.ingestor = Ingestor(self.client, self.store)
         self.dispatch = Dispatcher(self.client, self.store, cfg.live)
+        self.gov = Governor(self.store, cash_floor=cfg.cash_floor, writer_id=cfg.writer_id, live=cfg.live)
         self.world = World()
         self.ingest_only = ingest_only
         self.eph: Ephemeris | None = None
@@ -147,13 +150,24 @@ class Daemon:
                             key=f"dm-{d.get('id')}")
 
     def _match_receipt(self, p: dict) -> None:
+        """Receipts carry no idempotency key. The governor lets only one plan wait for receipts at a
+        time, so each receipt belongs to the oldest dispatched plan."""
         d = p.get("data") or {}
-        summary = d.get("summary") or ""
-        for row in self.store.query("SELECT * FROM plans WHERE status='dispatched'"):
-            params = json.loads(row["params"])
-            ref = params.get("assembly_id")
-            if ref and ref in summary:
-                self.store.set_plan_status(row["id"], "done" if d.get("ok") else "failed", summary[:300])
+        summary = (d.get("summary") or "")[:300]
+        rows = self.store.query("SELECT * FROM plans WHERE status='dispatched' ORDER BY id LIMIT 1")
+        if not rows:
+            if not self.dispatch.live:
+                self._alert("info", "writer", f"receipt seen while we are read-only (another writer is active): "
+                                              f"{summary[:120]}", key="foreign-writer")
+            return
+        row = rows[0]
+        if not d.get("ok"):
+            self.store.set_plan_status(row["id"], "failed", summary)
+            self.gov.hold_after_failure(self.world.tick)
+            return
+        got, want = self.store.add_receipt(row["id"])
+        if got >= want:
+            self.store.set_plan_status(row["id"], "done", summary)
 
     def _alert(self, severity: str, source: str, message: str, key: str | None = None) -> None:
         key = key or f"{source}:{message}"
@@ -183,6 +197,7 @@ class Daemon:
     async def run_policies(self) -> None:
         tick = self.world.tick
         self._health_watch()
+        self._receipt_watch(tick)
         await self._market_recorder(tick)
         if not self.ingest_only:
             await self._execute_plans(tick)
@@ -199,6 +214,22 @@ class Daemon:
                 self._alert("warning", "thermal", f"{aid} bus {t:.0f} K outside 238..345 K", key=f"thermal-{aid}")
         if self.world.cash < 250_000:
             self._alert("warning", "cash", f"cash low: ${self.world.cash:,.0f}", key="cash-low")
+
+    def _receipt_watch(self, tick: int) -> None:
+        for row in self.store.query("SELECT * FROM plans WHERE status='dispatched'"):
+            sent = row["dispatched_tick"]
+            if sent is not None and tick - sent > RECEIPT_TIMEOUT_TICKS:
+                self._alert("warning", "plan", f"plan {row['id']} sent at tick {sent} has {row['receipts_ok']}/"
+                                               f"{row['receipts_expected']} receipts; later plans are held. "
+                                               f"Resolve with `groundseg plan-set {row['id']} done|failed`",
+                            key=f"stall-{row['id']}")
+
+    def _governed(self, row, actions: list[dict], tick: int) -> bool:
+        ok, rule = self.gov.check(row, actions, tick, self.world.cash)
+        if rule.startswith("blocked:"):
+            self.store.set_plan_status(row["id"], "blocked", rule)
+            self._alert("warning", "governor", f"plan {row['id']} ({row['note']}) {rule}", key=f"gov-{row['id']}")
+        return ok
 
     async def _market_recorder(self, tick: int) -> None:
         if tick - self._last_market_tick >= MARKET_EVERY_TICKS:
@@ -224,19 +255,22 @@ class Daemon:
             params = json.loads(row["params"])
             try:
                 if row["kind"] == "actions":
+                    if not self._governed(row, params["actions"], tick):
+                        continue
                     st = await self.dispatch.submit(params.get("intent", "plan"), params["actions"],
                                                     A.idem_key("plan", row["id"]), tick)
-                    if st == "sent":
-                        self.store.set_plan_status(row["id"], "done")
+                    if st == "sent":  # not done until every receipt comes back ok
+                        self.store.mark_dispatched(row["id"], tick, len(params["actions"]))
                     elif st != "dry_run":  # dry-run keeps the plan pending until LIVE
                         self.store.set_plan_status(row["id"], st)
                 elif row["kind"] == "launch":
-                    await self._try_launch(row["id"], params, tick)
+                    await self._try_launch(row, params, tick)
             except A.ActionValidationError as e:
                 self.store.set_plan_status(row["id"], "failed", str(e))
                 self._alert("warning", "plan", f"plan {row['id']} invalid: {e}")
 
-    async def _try_launch(self, plan_id: int, p: dict, tick: int) -> None:
+    async def _try_launch(self, row, p: dict, tick: int) -> None:
+        plan_id = row["id"]
         asm = self.world.find_assembly(p["assembly_id"])
         if asm is None or asm.get("in_transit"):
             return
@@ -270,9 +304,11 @@ class Daemon:
             note = f"tof {best.tof_hours:.2f} h, dv {best.dv_total_ms:.0f} m/s ({best.case})"
         action = A.launch_transit(asm["assembly_id"], dest, cargo=p.get("cargo"), kits=p.get("kits"),
                                   transfer_mode=p.get("transfer_mode"), **kw)
+        if not self._governed(row, [action], tick):
+            return
         st = await self.dispatch.submit("launch", [action], A.idem_key("launch", plan_id), tick)
         if st == "sent":
-            self.store.set_plan_status(plan_id, "dispatched", note)
+            self.store.mark_dispatched(plan_id, tick, 1, note)
         elif st == "dry_run":
             self.store.set_plan_status(plan_id, "pending", f"[dry-run] {note}")
         else:
@@ -288,6 +324,7 @@ class Daemon:
         try:
             while not self._stop.is_set():
                 t0 = time.monotonic()
+                self.gov.renew_lease()
                 if self.world.tick != self._last_tick_processed:
                     self._last_tick_processed = self.world.tick
                     try:
@@ -300,6 +337,7 @@ class Daemon:
                     ing = asyncio.create_task(self.ingestor.run(), name="ingestor")
                 await asyncio.sleep(max(0.05, 1.0 - (time.monotonic() - t0)))
         finally:
+            self.gov.release()
             self.ingestor.stop()
             ing.cancel()
 

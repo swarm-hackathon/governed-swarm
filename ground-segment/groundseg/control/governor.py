@@ -37,6 +37,7 @@ class Governor:
         self.store, self.cash_floor, self.writer_id, self.live = store, cash_floor, writer_id, live
         self.is_writer = False
         self._hold_until_tick = -1
+        self._last_rule: dict[int, str] = {}
 
     # ------------------------------------------------------- single writer
     def renew_lease(self) -> bool:
@@ -87,7 +88,9 @@ class Governor:
             elif est > 0 and cash - est < self.cash_floor:
                 rule = "blocked:cash_floor"
         ok = rule == "allowed"
-        if not rule.startswith("wait:"):  # waits repeat every tick; record only real decisions
+        changed = self._last_rule.get(row["id"]) != rule
+        self._last_rule[row["id"]] = rule
+        if changed:  # the same verdict repeats every tick; record it once
             detail = {"plan": row["id"], "kinds": [a["kind"] for a in actions], "est_cost_usd": est,
                       "cash": cash, "cash_floor": self.cash_floor, "out_of_scope": out}
             self.store.decision(tick, role, row["note"] or row["kind"], rule, ok, detail)

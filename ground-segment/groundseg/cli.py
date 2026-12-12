@@ -196,22 +196,75 @@ def cmd_bootstrap(args, cfg):
     ]
     print(f"Bootstrap @ {home} tick {tick}: est. build ${build_cost:,.0f} + propellant ${prop_cost:,.0f} "
           f"(cash ${who['cash_usd']:,.0f})")
+    costs = {"build lifter": build_cost, "buy propellant": prop_cost}
+    roles = {"upload fsw": "flight", "build lifter": "flight", "buy propellant": "economics",
+             "refuel + bind": "flight"}
     for i, (name, acts) in enumerate(steps):
         for a in acts:
             A.validate(a)
-        print(f"  step {i + 1} (tick >= {tick + i * 2}): {name}: {len(acts)} action(s)")
+        print(f"  step {i + 1} [{roles[name]}]: {name}: {len(acts)} action(s)"
+              + (" (after step %d's receipts)" % i if i else ""))
     if args.dest:
-        print(f"  step {len(steps) + 1}: launch plan -> {args.dest} (daemon waits for clear weather)")
+        print(f"  step {len(steps) + 1} [flight]: launch -> {args.dest} (after receipts; waits for clear weather)")
+    print(f"  cash floor ${cfg.cash_floor:,.0f}: the governor blocks any step that would go below it")
     if not args.queue:
         print("\n(not queued; re-run with --queue to hand these to the daemon)")
         return
-    for i, (name, acts) in enumerate(steps):
-        st.add_plan("actions", {"intent": f"bootstrap-{name.replace(' ', '-')}", "actions": acts},
-                    not_before_tick=tick + i * 2, note=name)
+    prev = None
+    for name, acts in steps:
+        prev = st.add_plan("actions", {"intent": f"bootstrap-{name.replace(' ', '-')}", "actions": acts},
+                           note=name, role=roles[name], after_plan=prev, est_cost_usd=costs.get(name, 0.0))
     if args.dest:
-        st.add_plan("launch", {"assembly_id": label, "destination_node": args.dest},
-                    not_before_tick=tick + len(steps) * 2 + 1, note="bootstrap launch")
+        st.add_plan("launch", {"assembly_id": label, "destination_node": args.dest}, note="bootstrap launch",
+                    role="flight", after_plan=prev)
     print(f"queued. Daemon will execute ({'LIVE' if cfg.live else 'DRY-RUN: set GROUNDSEG_LIVE=1 to send'}).")
+
+
+def cmd_strategize(args, cfg):
+    """One Claude call (via the Durable API when configured). Stores proposals; sends nothing."""
+    from .strategy import strategist
+    st = _store(cfg)
+    if args.show_brief:
+        _p(strategist.brief(st, cfg))
+        return
+    assessment, results = strategist.run(cfg, st)
+    print(assessment)
+    for pid, prop, probs in results:
+        head = f"#{pid} proposed" if pid else "DROPPED"
+        print(f"  {head} [{prop.get('role')}] {prop.get('title')} (est ${prop.get('est_cost_usd') or 0:,.0f})")
+        for x in probs:
+            print(f"      - {x}")
+    print("\nNothing is queued until the manager runs `groundseg approve <id>`.")
+
+
+def cmd_plans(args, cfg):
+    for r in _store(cfg).query("SELECT * FROM plans ORDER BY id DESC LIMIT ?", (args.n,)):
+        dep = f" after #{r['after_plan']}" if r["after_plan"] else ""
+        rc = f" receipts {r['receipts_ok']}/{r['receipts_expected']}" if r["receipts_expected"] else ""
+        print(f"#{r['id']} {r['status']:10s} [{r['role'] or 'manager'}] {r['kind']}{dep}{rc} "
+              f"${r['est_cost_usd'] or 0:,.0f}  {(r['note'] or '')[:110]}")
+
+
+def cmd_plan_set(args, cfg):
+    """Manager decisions: approve / reject a proposal, or resolve a plan stuck waiting for receipts."""
+    st = _store(cfg)
+    allowed = {"approve": ({"proposed", "blocked"}, "pending"), "reject": ({"proposed", "pending", "blocked"}, "rejected")}
+    for pid in args.ids:
+        r = st.plan(pid)
+        if r is None:
+            print(f"#{pid}: no such plan")
+            continue
+        if args.cmd == "plan-set":
+            frm, to = {"dispatched"}, args.status
+        else:
+            frm, to = allowed[args.cmd]
+        if r["status"] not in frm:
+            print(f"#{pid}: is {r['status']}, cannot {args.cmd}")
+            continue
+        st.set_plan_status(pid, to)
+        st.decision(None, "manager", r["note"] or r["kind"], f"manager:{args.cmd}", to in ("pending", "done"),
+                    {"plan": pid, "from": r["status"], "to": to})
+        print(f"#{pid}: {r['status']} -> {to}")
 
 
 def cmd_queue_launch(args, cfg):
@@ -307,6 +360,23 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--dest", default=None, help="also queue a launch plan to this node")
     s.add_argument("--queue", action="store_true")
     s.set_defaults(fn=cmd_bootstrap)
+
+    s = sub.add_parser("strategize", help="ask Claude for role-tagged proposals (stored, never sent)")
+    s.add_argument("--show-brief", action="store_true", help="print what the model would see; no model call")
+    s.set_defaults(fn=cmd_strategize)
+
+    s = sub.add_parser("plans", help="list plans with role, dependency and receipt progress")
+    s.add_argument("-n", type=int, default=20)
+    s.set_defaults(fn=cmd_plans)
+
+    for name, hlp in (("approve", "manager: move proposals to pending"), ("reject", "manager: reject plans")):
+        s = sub.add_parser(name, help=hlp)
+        s.add_argument("ids", type=int, nargs="+")
+        s.set_defaults(fn=cmd_plan_set)
+    s = sub.add_parser("plan-set", help="resolve a plan stuck waiting for receipts")
+    s.add_argument("ids", type=int, nargs=1)
+    s.add_argument("status", choices=["done", "failed"])
+    s.set_defaults(fn=cmd_plan_set)
 
     s = sub.add_parser("queue-launch", help="queue a launch plan for the daemon")
     s.add_argument("assembly")
