@@ -13,6 +13,15 @@ def step_site(telem, mem):
         "edac_scrub": telem.get("edac_seu_count", 0) > 0,
         "auto_repair": health < 0.92 and telem.get("repair_parts_needed_t", 0.0) > 0.0,
     }
+    # 0. Coolant leak: isolate onto the healthy loop. "dual" keeps feeding a leaking loop; beam-station-1
+    #    lost 60% health in 20 ticks that way (Loop-A leak, tick 4437).
+    loop_a = telem.get("loop_a_kpa", -1.0)
+    loop_b = telem.get("loop_b_kpa", -1.0)
+    if loop_a >= 0.0 and loop_b >= 0.0:
+        if loop_a < 0.85 * loop_b:
+            cmd["coolant_loop"] = "loop_b"
+        elif loop_b < 0.85 * loop_a:
+            cmd["coolant_loop"] = "loop_a"
     # 1. Radiation latch-up freezes actuators at full draw until power-cycled.
     if telem.get("sel_latched", False):
         cmd["avionics_power_cycle"] = True
