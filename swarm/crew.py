@@ -115,6 +115,17 @@ def _json(text):
     return json.loads(m.group(0))
 
 
+def _opps():
+    """Scout finds (list, or a dict holding one); never lets a bad file stop the crew."""
+    try:
+        d = json.loads((RUNS / "opportunities.json").read_text())
+        if isinstance(d, dict):
+            d = d.get("opportunities") or d.get("items") or list(d.values())
+        return list(d)[:8]
+    except Exception:
+        return []
+
+
 def context(api, st):
     who = api.whoami()
     lb = api.leaderboard().get("leaderboard") or []
@@ -148,8 +159,7 @@ def context(api, st):
         "recent_comms": [(m.get("sender_id"), m.get("topic"), str(m.get("body"))[:200]) for m in comms],
         "team_ideas": ideas_f.read_text().splitlines()[-10:] if ideas_f.exists() else [],
         # Lokesh's read-only scouts (swarm/scouts.py) write their top finds here
-        "scout_opportunities": (json.loads((RUNS / "opportunities.json").read_text())
-                                if (RUNS / "opportunities.json").exists() else [])[:8] if True else [],
+        "scout_opportunities": _opps(),
         "last_cycle": [{k: r.get(k) for k in ("kind", "idea", "result", "sent", "blocked")} for r in last],
         "assets_in_space": [{k: a.get(k) for k in ("label", "node_id", "health")} for a in treasury._assets()],
     }
