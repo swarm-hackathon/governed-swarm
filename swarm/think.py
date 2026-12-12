@@ -31,7 +31,10 @@ AUTO_KINDS = {"post_market_order", "cancel_market_order", "spot_trade", "registe
               "bind_site_autonomy", "publish_service_listing"}  # accept_p2p_contract and send_comms go to the team
 FREE = ("/v1/rfps", "/v1/p2p/listings", "/v1/comms", "/v1/p2p/contracts")
 OUR_ID = "co-36982"
-SAFE_TERMS = ("software", "license", "licence", "survey", "dd_nav", "ascent_", "fdir_")
+SAFE_TERMS = ("software", "license", "licence", "dd_nav", "ascent_", "fdir_")
+# Terms that oblige us to deliver something physical or data we may not have: never auto-accept.
+# (p2p-43115, a $1 survey_data_transfer at shackleton_crater, was accepted by the looser rule.)
+OBLIGATIONS = ("commodity_delivery", "haulage", "power_sla", "survey_data_transfer")
 
 QUESTION = """Periodic review (not a failure, not the end of a mission). Look at everything below and decide:
 "build" = there are concrete moves worth making now (put them in proposals), or "hold" = do nothing this cycle.
@@ -95,7 +98,9 @@ def accept_paying_contracts(api, state, sup, live):
         proposer = c.get("proposer_id") or c.get("proposer") or c.get("from_company_id")
         terms = json.dumps(c.get("terms"), default=str).lower()
         pay = float(c.get("payment") or 0.0)
-        ok = proposer and proposer != OUR_ID and pay > 0 and any(k in terms for k in SAFE_TERMS)
+        kind = str((c.get("terms") or {}).get("kind", "")).lower() if isinstance(c.get("terms"), dict) else ""
+        ok = (proposer and proposer != OUR_ID and pay > 0 and kind not in OBLIGATIONS
+              and any(k in terms for k in SAFE_TERMS))
         action = {"kind": "accept_p2p_contract", "contract_id": cid}
         if ok and sup.check("market", action, 0.0):
             if live:
