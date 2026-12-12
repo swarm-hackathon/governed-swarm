@@ -30,7 +30,10 @@ def test_launch_allowed_with_vehicle_fdir(monkeypatch):
 
 def test_planner_protects_rocket_before_launch():
     src = Path(__file__).resolve().parent.parent / "swarm" / "planner.py"
-    names = [n.value for n in ast.walk(ast.parse(src.read_text()))
-             if isinstance(n, ast.Constant) and n.value in ("protect_rocket", "launch")]
+    # Source order, not ast.walk's breadth-first order (which depends on how deeply the phase list is nested).
+    nodes = sorted((n for n in ast.walk(ast.parse(src.read_text()))
+                    if isinstance(n, ast.Constant) and n.value in ("protect_rocket", "launch")),
+                   key=lambda n: (n.lineno, n.col_offset))
+    names = [n.value for n in nodes]
     assert names.index("protect_rocket") < names.index("launch")
     assert names.count("protect_rocket") >= 1

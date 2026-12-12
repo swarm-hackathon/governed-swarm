@@ -13,14 +13,24 @@ def step_site(telem, mem):
         "edac_scrub": telem.get("edac_seu_count", 0) > 0,
         "auto_repair": health < 0.92 and telem.get("repair_parts_needed_t", 0.0) > 0.0,
     }
+    if cmd["auto_repair"]:
+        cmd["repair_kw"] = 12.0
+    # Ground diagnostics: the last readings the keeper acted on, visible in full telemetry.
+    mem["dbg"] = [round(health, 3), round(telem.get("bus_temp_k", -1.0), 1), round(telem.get("battery_pct", -1.0), 2),
+                  round(telem.get("heat_gen_kw", -1.0), 1), round(telem.get("heat_reject_kw", -1.0), 1),
+                  round(telem.get("collision_risk_pct", -1.0), 1), telem.get("repair_parts_needed_t", -1.0)]
     # 0. Coolant leak: isolate onto the healthy loop. beam-station-1 died at tick 4471 on "dual" while
     #    Loop-A leaked 32 kPa/tick; the sim's own advice is coolant_loop=2 (Loop-B) for an A leak.
+    #    A loop under 150 kPa is treated as leaking even if it fell slowly. If both loops are low there is
+    #    nothing healthy to switch to, so stay on both.
     la, lb = telem.get("loop_a_kpa", 0.0), telem.get("loop_b_kpa", 0.0)
     pa, pb = mem.get("loop_a_prev", la), mem.get("loop_b_prev", lb)
     if la > 0.0 or lb > 0.0:
-        if la < pa - 5.0 or la < 0.8 * lb:
+        a_bad = la < pa - 5.0 or la < 0.8 * lb or la < 150.0
+        b_bad = lb < pb - 5.0 or lb < 0.8 * la or lb < 150.0
+        if a_bad and not b_bad:
             cmd["coolant_loop"] = 2
-        elif lb < pb - 5.0 or lb < 0.8 * la:
+        elif b_bad and not a_bad:
             cmd["coolant_loop"] = 1
     mem["loop_a_prev"] = la
     mem["loop_b_prev"] = lb
@@ -46,6 +56,7 @@ def step_site(telem, mem):
     cme_eta = telem.get("cme_eta_ticks", -1.0)
     if telem.get("flare_active", False) or (cme_eta >= 0.0 and cme_eta <= 2.0):
         cmd["duty_cycle"] = 0.15
+        cmd["edac_scrub"] = True  # flares flip memory bits; scrub before the errors pile up
     elif batt < 0.60:
         gen = telem.get("solar_gen_kw", 0.0) + telem.get("nuclear_gen_kw", 0.0)
         base = telem.get("base_draw_kw", 0.0)
@@ -61,6 +72,13 @@ def step_site(telem, mem):
             floor = 0.35
         cmd["duty_cycle"] = max(carry, floor)
     # 5. Thermal envelope 245..335 K (freeze damage < 218 K, runaway damage > 395 K).
+    #    Above 300 K, run no more load than the radiators can reject, and taper from 324 K so the bus never
+    #    reaches the hard limits below. lifter-3 arrived at 391 K with nothing throttling it.
+    hgen, hrej = telem.get("heat_gen_kw", 0.0), telem.get("heat_reject_kw", 0.0)
+    if hgen > 1.0 and hrej > 1.0 and t_bus > 300.0:
+        cmd["duty_cycle"] = min(cmd["duty_cycle"], clamp(hrej / hgen, 0.1, 1.0))
+    if t_bus > 324.0:
+        cmd["duty_cycle"] = cmd["duty_cycle"] * clamp(1.0 - (t_bus - 324.0) / 20.0, 0.15, 1.0)
     if t_bus < 248.0:
         cmd["heater_kw"] = clamp((252.0 - t_bus) * 3.5, 5.0, 90.0)
         cmd["coolant_loop"] = "stowed"
@@ -71,6 +89,17 @@ def step_site(telem, mem):
         elif t_bus < 360.0:
             limit = 0.30
         cmd["duty_cycle"] = min(cmd["duty_cycle"], limit)
+    # 5a. Tanks about to hit the 285 kPa relief valves while the bus is hot or the battery is flat (so the
+    #     cryocooler cannot win): vent that propellant on purpose rather than let pressure and heat build.
+    #     Only a spent stage carries enough residual propellant for this to matter.
+    if t_bus > 330.0 or batt < 0.2:
+        vent = {}
+        if telem.get("lox_ullage_kpa", 0.0) > 270.0 and telem.get("fuel_lox_t", 0.0) > 0.0:
+            vent["lox"] = telem.get("fuel_lox_t", 0.0)
+        if telem.get("lh2_ullage_kpa", 0.0) > 270.0 and telem.get("fuel_lh2_t", 0.0) > 0.0:
+            vent["lh2"] = telem.get("fuel_lh2_t", 0.0)
+        if len(vent) > 0:
+            cmd["vent"] = vent
     # 5b. Surface night (rim sites go dark for many ticks; ambient 210 K is below the 218 K freeze limit).
     #     No sun at all: stop industry and spend the battery only on keeping the bus above 238 K, where
     #     the battery starts to derate. Averaged orbital sunlight never reads zero, so orbit is unaffected.
@@ -82,6 +111,12 @@ def step_site(telem, mem):
         cmd["heater_kw"] = 0.0
         if t_bus < 242.0:
             cmd["heater_kw"] = clamp((245.0 - t_bus) * 3.0, 2.0, 60.0)
+    # 5c. Fuel-cell fouling and a sticking gimbal have one-line fixes.
+    if telem.get("stack_fouling", 0.0) > 0.05:
+        cmd["purge_valve_open"] = True
+    code = telem.get("anomaly_code", "")
+    if code == "gimbal_stiction" or code == "gimbal":
+        cmd["gimbal_dither"] = True
     # 6. Surface housekeeping (no effect in orbit): dust and auger glaze.
     if telem.get("solar_dust_coat", 0.0) > 0.12 and batt > 0.50 and not dark:
         cmd["eds_dust_sweep_kw"] = 12.0

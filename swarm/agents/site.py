@@ -4,6 +4,7 @@ Proposes (action, estimated cost) pairs like the other agents. Nothing here talk
 """
 import ast
 import hashlib
+import os
 from pathlib import Path
 
 ONBOARD = Path(__file__).resolve().parent.parent / "onboard" / "site_fdir.py"
@@ -65,7 +66,10 @@ BOM_FIELDS = {"fab_avionics_t": "avionics", "fab_parts_t": "structural_parts", "
               "fab_semiconductors_t": "zero_g_semiconductors", "fab_thorium_t": "thorium_isotopes",
               "fab_pgms_t": "pgms"}
 PAYLOAD = POWER_SAT  # first launch; the power market is ~5% full vs ~63% for compute
-KIT_LABEL = "power-sat-1"
+KIT_LABEL = os.environ.get("SWARM_KIT", "power-sat-1")
+# Set SWARM_KIT to fly a kit we already hold (e.g. a licensed design built on Earth): the planner then
+# skips registering and building one. SWARM_KIT_MASS_T is its mass for the flight qualification.
+EXISTING_KIT = bool(os.environ.get("SWARM_KIT"))
 
 BANNED = (ast.Lambda, ast.ClassDef, ast.Try, ast.With, ast.Global, ast.Nonlocal, ast.Delete,
           ast.Assert, ast.Yield, ast.YieldFrom, ast.Is, ast.IsNot, ast.ImportFrom, ast.ListComp,

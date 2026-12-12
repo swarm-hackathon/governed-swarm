@@ -4,11 +4,13 @@ Rule-based for now: a failed phase stops the mission and is reported. A Claude r
 Mission 2: build a power satellite kit and a replacement rocket, launch the kit, deploy it and
 bind site autonomy. Each phase's proposals are built when the phase starts, because later phases
 need ids the sim returned for earlier ones (the rocket, the deployed satellite)."""
-import asyncio
+import asyncio, os
 from swarm import receipts, strategist
 from swarm.agents import flight, industry, navigation, site
 
-MISSION = "m2"
+MISSION = os.environ.get("SWARM_MISSION", "m2")  # a new name gives a new mission fresh step keys
+WEATHER_RETRIES = 10      # a weather scrub costs nothing: wait for the pad to clear and try again
+WEATHER_WAIT_S = 25
 
 
 class Planner:
@@ -29,11 +31,11 @@ class Planner:
         rocket = lambda: self.state.get(MISSION + ":rocket_id", industry.ROCKET_LABEL)
         sat = lambda: self.state.get(MISSION + ":sat_id", site.KIT_LABEL)
         # (name, agent, proposals(), state key that stores the sim's created_id, or None)
-        return lim, [
-            ("site_software", "site", site.upload, None),
+        build = [] if site.EXISTING_KIT else [
             # One batch per dependent step: order inside a batch is not guaranteed (hard rule 6).
             ("register_payload", "site", lambda: site.build_kit(port["id"], kit_cost)[:1], None),
-            ("build_kit", "site", lambda: site.build_kit(port["id"], kit_cost)[1:], None),
+            ("build_kit", "site", lambda: site.build_kit(port["id"], kit_cost)[1:], None)]
+        return lim, [("site_software", "site", site.upload, None)] + build + [
             ("build_rocket", "industry",
              lambda: industry.build_rocket(port["id"], rocket_cost, port["manufacturing_cost_mult"]), "rocket_id"),
             ("buy_fuel", "industry", lambda: industry.buy_fuel(spot, port["propellant_cost_mult"]), None),
@@ -104,7 +106,15 @@ class Planner:
                 receipts.write("sim", {"phase": name, "summary": d["summary"]}, "action_receipt", d["ok"])
             if not all(d["ok"] for _, d in got):
                 self.state.put("attempt:" + done_key, attempt + 1)
-                return self.on_failure(name, "; ".join(d["summary"] for _, d in got if not d["ok"]))
+                why = "; ".join(d["summary"] for _, d in got if not d["ok"])
+                scrubs = self.state.get("scrubs:" + done_key, 0)
+                if name == "launch" and "WEATHER" in why.upper() and scrubs < WEATHER_RETRIES:
+                    self.state.put("scrubs:" + done_key, scrubs + 1)
+                    receipts.write("planner", {"phase": name}, "weather scrub %d, retry: %s" % (scrubs + 1, why[:120]), False)
+                    print("[launch] weather scrub %d/%d, retrying in %ds" % (scrubs + 1, WEATHER_RETRIES, WEATHER_WAIT_S), flush=True)
+                    await asyncio.sleep(WEATHER_WAIT_S)
+                    return await self.run()  # completed steps are skipped; launch resends with a new attempt key
+                return self.on_failure(name, why)
             created = [d.get("created_id") for _, d in got if d.get("created_id")]
             if id_key and created:
                 self.state.put("%s:%s" % (MISSION, id_key), created[-1])
