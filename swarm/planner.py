@@ -40,12 +40,14 @@ class Planner:
             ("refuel", "industry", lambda: industry.refuel(rocket()), None),
             ("flight_software", "flight", lambda: flight.upload(rocket())[:1], None),
             ("bind_flight", "flight", lambda: flight.upload(rocket())[1:], None),
+            # Bind FDIR to the rocket ON THE PAD: lifters 1 and 3 overheated on arrival (ticks 609, 4440)
+            # because their site program was bound only after they parked in orbit.
+            ("protect_rocket", "site", lambda: site.protect(rocket()), None),
             ("launch", "flight", lambda: flight.launch(az, rocket(), [site.KIT_LABEL]), None),
             ("arrival", None, rocket, None),
             ("deploy", "site", site.deploy, "sat_id"),
             ("bind_site", "site", lambda: site.bind_and_enable(sat())[:1], None),
             ("enable_site", "site", lambda: site.bind_and_enable(sat())[1:], None),
-            ("protect_rocket", "site", lambda: site.protect(rocket()), None),
         ]
 
     def arrived(self, asm):
@@ -77,8 +79,9 @@ class Planner:
                 return
             proposals = build()
             site_ready = bool(self.state.get("done:%s:%s:site_software" % (match, MISSION))) or not self.live
+            vehicle_ready = bool(self.state.get("done:%s:%s:protect_rocket" % (match, MISSION))) or not self.live
             for action, cost in proposals:
-                if not self.sup.check(agent, action, cost, lim, site_ready=site_ready):
+                if not self.sup.check(agent, action, cost, lim, site_ready=site_ready, vehicle_ready=vehicle_ready):
                     return self.on_failure(name, "supervisor blocked " + action["kind"])
             actions = [a for a, _ in proposals]
             if not self.live:
