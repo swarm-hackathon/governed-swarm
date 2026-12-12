@@ -2,3 +2,8 @@
 __pycache__/
 .env
 runs/
+spacerace-docs/
+.mcp.json
+*.db
+*.db-wal
+*.db-shm
