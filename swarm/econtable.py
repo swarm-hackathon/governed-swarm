@@ -95,6 +95,27 @@ def main():
     print("  Every row below is BLOCKED until one of these has a source. Assets appraise at about 0.8 x import "
           "cost (0.88 x when active off-Earth) but cost 1.55 x to build here, so spending without revenue lowers NEV.")
 
+    # --- Mining: the way to become the seller. One rig; revenue depends almost entirely on ore grade,
+    # which nobody knows until a survey (the catalog publishes no deposits).
+    rig_usd, rig_t = site.blueprint_cost(cat["modules"], mult, site.MINING_RIG)
+    by_kind = {m["kind"]: m for m in cat["modules"]}
+    dig = by_kind["extractor"]["extraction_rate_t"]
+    refine_cap = by_kind["processor"]["process_rate"] * 0.48 / 1.6   # t refined per tick if ore is not the limit
+    bid = max([o["limit_price"] for o in book if o["commodity"] == "refined_rare" and o["side"] == "buy"] or [0])
+    earth = cat["spot_prices_earth"]["refined_rare"]
+    print("\nMINING RIG %s (%s): kit $%s, %.1f t; with rocket and fuel about $%s before any lander or return leg."
+          % (site.MINING_RIG["name"], "+".join(site.MINING_RIG["modules"]), f"{rig_usd:,.0f}", rig_t,
+             f"{rig_usd + ROCKET_AND_FUEL:,.0f}"))
+    print("  Assumes ore per tick = %.1f t x grade (unverified), refining 1.6 t ore -> 0.48 t refined." % dig)
+    print("  %-7s %12s %14s %16s %16s" % ("grade", "ore t/tick", "refined t/tick",
+                                          "$/tick at $%dk bid" % (bid / 1000), "$/tick at Earth $%dk" % (earth / 1000)))
+    for grade in (0.004, 0.02, 0.05, 0.10, 0.25):
+        ore = dig * grade
+        ref = min(ore * 0.48 / 1.6, refine_cap)
+        print("  %-7.3f %12.3f %14.4f %16s %16s" % (grade, ore, ref, f"{ref * bid:,.0f}", f"{ref * earth:,.0f}"))
+    print("  The refined metal only earns once it is at a market: the $%s bid is at leo_freeflyer, Earth pays on "
+          "reentry. Used ourselves, 0.4 t + 0.45 t semis feeds one 420 kW transmitter." % f"{bid:,.0f}")
+
     # --- Shipyard route. Satellites cannot be bought on Earth (receipt at tick 2524), so every route is:
     # fly a yard kit plus fabrication inputs to orbit, deploy the yard, fabricate the satellite there.
     port = who["home_spaceport_id"]
