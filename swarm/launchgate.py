@@ -62,7 +62,7 @@ def fleet_problems(assemblies):
             continue
         name = a.get("label") or a.get("assembly_id")
         health = a.get("health")
-        if a.get("has_fault") or a.get("fault_flag"):
+        if a.get("has_active_fault") or a.get("has_fault") or a.get("fault_flag"):  # spec name first
             out.append("%s has an active fault" % name)
         if a.get("bus_temp_k") is not None and float(a["bus_temp_k"]) > HOT_K:
             out.append("%s bus at %.0f K (above %.0f K)" % (name, float(a["bus_temp_k"]), HOT_K))
