@@ -5,7 +5,13 @@ def step(telem, mem):
     vr = telem["v_radial_ms"]
     vt = telem["v_tangential_ms"]
     r = telem["r_m"]
-    mu = telem["body_mu_m3_s2"]
+    # The live stand stopped sending body_mu_m3_s2 (KeyError at T+0); derive it if missing.
+    mu = telem.get("body_mu_m3_s2", 0.0)
+    if mu <= 0.0:
+        mu = telem.get("local_g_ms2", telem.get("body_g_ms2", 0.0)) * r * r
+    if mu <= 0.0:
+        mu = 3.986004418e14
+    radius = telem.get("body_radius_m", r - alt)
     mass = telem["mass_t"] * 1000.0
     thrust = telem["max_thrust_kn"] * 1000.0
     cmd = {"throttle": 1.0, "pitch_deg": 90.0}
@@ -27,6 +33,6 @@ def step(telem, mem):
     ecc = math.sqrt(max(0.0, 1.0 + 2.0 * energy * h * h / (mu * mu)))
     if energy < 0.0:
         a = -mu / (2.0 * energy)
-        if a * (1.0 - ecc) - telem["body_radius_m"] >= SECO_PERI and ecc < 0.05:
+        if a * (1.0 - ecc) - radius >= SECO_PERI and ecc < 0.05:
             cmd["throttle"] = 0.0
     return cmd

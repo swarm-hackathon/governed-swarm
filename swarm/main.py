@@ -8,7 +8,7 @@
 import asyncio, json, sys, time
 from swarm import sim
 from swarm.adapter import Sim
-from swarm.agents import flight, navigation
+from swarm.agents import flight, navigation, site
 from swarm.planner import Planner
 from swarm.state import RUNS, State
 from swarm.supervisor import TEST_FEE, Supervisor
@@ -28,15 +28,19 @@ def qualify(api, state):
     az = navigation.launch_azimuth(port["lat_deg"], flight.DEST, port["min_azimuth_deg"], port["max_azimuth_deg"])
     if not Supervisor(state).check("flight", {"kind": "test_flight", "program": name}, TEST_FEE):
         sys.exit("blocked by supervisor")
+    cat = api.catalog()
+    mods = cat["modules"] if isinstance(cat["modules"], list) else list(cat["modules"].values())
+    _, payload_t = site.blueprint_cost(mods, port["manufacturing_cost_mult"])  # qualify with the kit aboard
+    print("qualifying %s at azimuth %.1f with %.2f t payload" % (name, az, payload_t), flush=True)
     res = api.test_flight(blueprint_id="bp_starter_lifter_mk1", phase="ascent", launch_azimuth_deg=az,
-                          script=src, spaceport_id=port["id"])
+                          script=src, spaceport_id=port["id"], payload_mass_t=round(payload_t, 3))
     (RUNS / ("qualify_%s_%d.json" % (name, time.time()))).write_text(json.dumps(res, indent=1))
     flat = {k: v for k, v in res.items() if not isinstance(v, (list, dict))}
     nested = {k: {a: b for a, b in v.items() if not isinstance(b, (list, dict))}
               for k, v in res.items() if isinstance(v, dict)}
     print(json.dumps({**flat, **nested}, indent=1))
     outcome = res.get("outcome") or res.get("result", {}).get("outcome")
-    state.put("qualified:" + name, outcome == "success")
+    state.put("qualified:" + name, outcome in ("success", "orbit_achieved"))
 
 
 async def run(api, state, live):
