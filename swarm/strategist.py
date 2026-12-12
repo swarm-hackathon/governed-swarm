@@ -11,8 +11,8 @@ Returns {"decision", "rationale", "proposals", "reason", "wait_ticks", "model", 
              planner must still pass each one through Supervisor.check before anything is sent.
   reason / wait_ticks mirror swarm/replan.py, so the planner can swap replan.advise for this.
 
-Routing: the Durable proxy when DURABLE_API_URL, DURABLE_API_KEY and DURABLE_PROJECT are set, then direct Anthropic if
-that fails. Every call writes one line to runs/receipts.jsonl saying which path ran. Any error returns
+Routing: LLM_BACKEND=anthropic (default) calls Claude directly; azure and durable are config switches
+(swarm/llm.py) that fall back to direct Anthropic. Each backend is retried with backoff. Every call writes one line to runs/receipts.jsonl saying which path ran. Any error returns
 the safe decision (stop / hold); this function never raises and is never called from a flight loop.
 
     python -m swarm.strategist failure launch "weather hold"     # one real call, prints the advice
@@ -24,7 +24,7 @@ import sys
 import time
 from pathlib import Path
 
-from swarm import receipts
+from swarm import llm, receipts
 from swarm.state import RUNS
 from swarm.supervisor import BUDGET_USD, CASH_RESERVE, SCOPE
 
@@ -88,15 +88,7 @@ def _recent_receipts(n=12):
 
 def _paths():
     """(name, client kwargs) in the order to try."""
-    out = []
-    url, key = os.environ.get("DURABLE_API_URL", "").rstrip("/"), os.environ.get("DURABLE_API_KEY")
-    project = os.environ.get("DURABLE_PROJECT")
-    # Durable is opt-in (LLM_BACKEND=durable); the default runs on direct Anthropic with local governance.
-    if url and key and project and os.environ.get("LLM_BACKEND", "anthropic").strip().lower() == "durable":
-        out.append(("durable", durable_kwargs(url, key, project)))
-    if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"):
-        out.append(("anthropic", {}))
-    return out
+    return llm.paths(durable_kwargs)  # LLM_BACKEND decides; Durable only when LLM_BACKEND=durable
 
 
 PROXY = "/v1/proxy/anthropic"
@@ -122,13 +114,17 @@ def durable_kwargs(url, key, project, transport=None):
 def _call(path, client_kw, user):
     """One model call. Returns (text, meta). Raises on any failure, including a refusal."""
     import anthropic
-    client = anthropic.Anthropic(timeout=90, max_retries=1, **client_kw)
+    client = llm.client(path, client_kw, timeout=90, max_retries=1)
     kw = dict(model=DURABLE_MODEL if path == "durable" else MODEL, max_tokens=16000, system=_system(),
               output_config={"effort": os.environ.get("STRATEGIST_EFFORT", "medium")},
               messages=[{"role": "user", "content": user}])
-    if path == "anthropic":  # direct calls get a server-side fallback model if Fable declines
-        msg = client.beta.messages.create(betas=[FALLBACK_BETA], fallbacks="default", **kw)
-    else:  # the gateway may not accept beta fields
+    try:
+        if path == "anthropic":  # direct calls get a server-side fallback model if Fable declines
+            msg = client.beta.messages.create(betas=[FALLBACK_BETA], fallbacks="default", **kw)
+        else:  # the gateway may not accept beta fields
+            msg = client.messages.create(**kw)
+    except TypeError:  # an older SDK without `fallbacks` / `output_config`: send the plain request
+        kw.pop("output_config", None)
         msg = client.messages.create(**kw)
     if msg.stop_reason in ("refusal", "max_tokens"):
         raise RuntimeError("model stopped with " + msg.stop_reason)
@@ -195,16 +191,18 @@ def advise(context, call=_call):
     pulse = context.get("telemetry") or {}
     snap = {"kind": kind, "phase": context.get("phase"), "tick": pulse.get("tick"), "cash": pulse.get("cash"),
             "inputs": sorted(k for k in context if k != "kind")}
-    user = json.dumps(context, sort_keys=True, default=str)
+    user = json.dumps({k: v for k, v in context.items() if not k.startswith("_")}, sort_keys=True, default=str)
     errors, advice, meta, ran = [], None, {}, None
     started = time.time()
     for path, client_kw in _paths():
-        try:
-            text, meta = call(path, client_kw, user)
-            advice, ran = parse(text, kind), path
+        def attempt(path=path, client_kw=client_kw):
+            text, m = call(path, client_kw, user)
+            return parse(text, kind), m
+        got, errs = llm.with_retry(attempt, sleep=context.get("_sleep", time.sleep))  # backoff, then next backend
+        errors += ["%s: %s" % (path, e) for e in errs]
+        if got is not None:
+            (advice, meta), ran = got, path
             break
-        except Exception as e:  # advice must never break the mission loop
-            errors.append("%s: %s: %s" % (path, type(e).__name__, str(e)[:160]))
     if advice is None:
         why = "; ".join(errors) or "no DURABLE_API_URL/DURABLE_API_KEY/DURABLE_PROJECT or ANTHROPIC_API_KEY set"
         advice = {"decision": SAFE[kind], "rationale": "strategist unavailable: " + why,
@@ -216,6 +214,14 @@ def advise(context, call=_call):
                 seconds=round(time.time() - started, 1), errors=errors,
                 proposals=[{"agent": p["agent"], "kind": (p["action"] or {}).get("kind") if isinstance(p["action"], dict) else None,
                             "ok": p["ok"]} for p in advice["proposals"]])
+    try:  # local trace of every model call (swarm/localgov.py); never blocks the advice
+        from swarm.localgov import Governance
+        Governance().trace("strategist", "%s:%s" % (kind, context.get("phase") or ""), user, backend=ran,
+                           model=meta.get("model"), input_tokens=meta.get("input_tokens"),
+                           output_tokens=meta.get("output_tokens"), latency_s=round(time.time() - started, 2),
+                           decision=advice["decision"], error="; ".join(errors) or None)
+    except Exception:
+        pass
     receipts.write("strategist", {"kind": kind, "phase": context.get("phase"), "decision": advice["decision"],
                                   "wait_ticks": advice["wait_ticks"]},
                    advice["rationale"], ran is not None, snap)

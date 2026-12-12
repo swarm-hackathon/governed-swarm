@@ -48,6 +48,30 @@ def score():
         return dict(_score["data"], nev_history=_score["history"][-240:])
 
 
+def gate_state():
+    """Local gate state (swarm/localgov.py): rules, last 50 gate decisions, undertakings, traces."""
+    path = RUNS / "governance.db"
+    if not path.exists():
+        return {"note": "no governance.db yet (nothing has been gated on this machine)"}
+    con = sqlite3.connect("file:%s?mode=ro" % path, uri=True, timeout=5)
+    con.row_factory = sqlite3.Row
+    q = lambda sql: [dict(r) for r in con.execute(sql)]
+    try:
+        und = q("select mission, checkpoint, updated from undertakings order by created")
+        for u in und:
+            u["steps"] = [dict(r) for r in con.execute(
+                "select step, target_tick, status from steps where mission=? order by sent_ts", (u["mission"],))]
+        gate = q("select ts, agent, kind, verdict, rule, reason, tick, cash from gate order by id desc limit 50")
+        return {"llm_backend": os.environ.get("LLM_BACKEND", "anthropic"), "kill_switch": (RUNS / "KILL").exists(),
+                "rules": q("select id, text, verdict from rules order by rowid"),
+                "gate_counts": {r["verdict"]: r["n"] for r in q("select verdict, count(*) n from gate group by verdict")},
+                "gate_last_50": gate, "undertakings": und,
+                "traces_count": q("select count(*) n from traces")[0]["n"],
+                "live_tasks": q("select id, parent, role, goal, depth, status from tasks where status in ('open','proposed')")}
+    finally:
+        con.close()
+
+
 def _db():
     path = RUNS / "swarm.db"
     if not path.exists():
@@ -101,6 +125,7 @@ def status():
         out["stream"] = {"packets": n["c"], "latest_seq": n["s"], "by_kind": kinds}
         out["recent_events"] = [{k: e.get(k) for k in ("tick", "severity", "category", "message")} for e in events]
         out["phases_done"] = sorted(phases)
+    out["gate"] = gate_state()
     recent, counts = _receipts()
     out["decisions"] = counts
     out["recent_decisions"] = [{k: r.get(k) for k in ("ts", "agent", "action", "rule", "allowed")} for r in recent]
