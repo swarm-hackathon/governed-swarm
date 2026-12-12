@@ -37,9 +37,14 @@ def plan(assemblies, tick, program, memo):
     """Pure decision step. Returns [(action, reason, scrap_reason)]; memo is the keeper's saved memory."""
     out = []
     for a in assemblies or []:
-        aid, node, health = a.get("assembly_id"), a.get("node_id") or "", float(a.get("health") or 0.0)
+        aid, node = a.get("assembly_id"), a.get("node_id") or ""
         if not aid or node.startswith("earth") or a.get("in_transit"):
             continue
+        # No health reading is not zero health: on low_rate_beacon or in blackout the pulse carries no
+        # `health` field (protocol 5.3). Never judge, scrap or repair an asset we cannot see.
+        if a.get("health") is None:
+            continue
+        health = float(a["health"])
         name = a.get("label") or aid
         if health <= WRECK_HEALTH:
             why = "%s is a wreck (health %.0f%%): scrap it into metal before it shatters into debris" % (name, health * 100)

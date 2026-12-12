@@ -108,7 +108,10 @@ def accept_paying_contracts(api, state, sup, live):
             continue
         proposer = c.get("proposer_id") or c.get("proposer") or c.get("from_company_id")
         terms = json.dumps(c.get("terms"), default=str).lower()
-        pay = float(c.get("payment") or 0.0)
+        try:
+            pay = float(c.get("payment") or 0.0)
+        except (TypeError, ValueError):
+            pay = 0.0
         kind = str((c.get("terms") or {}).get("kind", "")).lower() if isinstance(c.get("terms"), dict) else ""
         prog = str((c.get("terms") or {}).get("program_id") or (c.get("terms") or {}).get("blueprint_id") or "").lower() \
             if isinstance(c.get("terms"), dict) else ""
@@ -118,9 +121,13 @@ def accept_paying_contracts(api, state, sup, live):
               and any(k in terms for k in SAFE_TERMS))
         action = {"kind": "accept_p2p_contract", "contract_id": cid}
         if ok and sup.check("market", action, 0.0):
+            state.put("seen:" + cid, True)  # marked first: a contract the sim rejects must not crash-loop the process
             if live:
-                print("[contracts] accept %s from %s, $%s: %s" % (cid, proposer, pay, api.submit([action], "accept-" + cid)), flush=True)
-            state.put("seen:" + cid, True)
+                try:
+                    print("[contracts] accept %s from %s, $%s: %s" % (cid, proposer, pay, api.submit([action], "accept-" + cid)), flush=True)
+                except Exception as e:  # expired, already accepted, not ours: log it and carry on
+                    receipts.write("think", action, "accept_failed: %s" % str(e)[:160], False, {"proposer": proposer})
+                    print("[contracts] accept %s failed: %s" % (cid, str(e)[:160]), flush=True)
         else:
             receipts.write("think", action, "needs_team: contract not auto-acceptable", False,
                            {"proposer": proposer, "payment": pay, "terms": terms[:300]})
