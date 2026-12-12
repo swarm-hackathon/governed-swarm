@@ -17,7 +17,7 @@ def source(params):
     return body.replace("import math\n", "import math\n" + head, 1)
 
 
-def simulate(params, lat=0.2, az=87.5, elev=22.0, wind=0.0):  # earth_pacific_sea_beta -> leo_equatorial
+def simulate(params, lat=0.2, az=61.5, elev=22.0, wind=0.0):  # earth_pacific_sea_beta -> leo_freeflyer
     ns = {"clamp": lambda x, lo, hi: max(lo, min(hi, x))}
     exec(compile(source(params), "ascent", "exec"), ns)
     v_rot = 465.1 * math.cos(math.radians(lat)) * math.sin(math.radians(az))
