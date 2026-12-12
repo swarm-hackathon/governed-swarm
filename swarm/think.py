@@ -88,6 +88,25 @@ def context(api):
     return ctx
 
 
+def implied_cost(action, claimed):
+    """Never trust the model's own estimate alone: a missing or low est_cost_usd must not auto-send a paid action.
+    Buys cost limit x quantity; spot buys use a conservative $5,000/t until priced; unknown claims count as infinite."""
+    try:
+        claimed = float(claimed)
+    except (TypeError, ValueError):
+        claimed = float("inf")
+    kind = action.get("kind")
+    floor = 0.0
+    if kind == "post_market_order" and action.get("side") == "buy":
+        floor = float(action.get("limit_price") or 0) * float(action.get("quantity") or 0)
+    elif kind == "spot_trade" and float(action.get("delta_tonnes") or 0) > 0:
+        floor = 5000.0 * float(action.get("delta_tonnes") or 0)
+    elif kind in ("cancel_market_order", "set_policy", "register_blueprint") or (
+            kind == "post_market_order" and action.get("side") == "sell"):
+        return max(0.0, claimed) if claimed != float("inf") else 0.0  # these commit no cash
+    return max(claimed, floor)
+
+
 def accept_paying_contracts(api, state, sup, live):
     """Hands-off rule: accept a proposed contract only if another company proposed it, it pays us
     (payment escrowed by them, > 0) and its terms are a licence or data, which costs us nothing to deliver.
@@ -146,7 +165,8 @@ def cycle(api, state, sup, live, sent_so_far=0.0, advise=strategist.advise):
         return 0.0
     batch, spent = [], 0.0
     for p in advice["proposals"]:
-        action, agent, cost = p.get("action") or {}, p.get("agent"), p.get("est_cost_usd", 0.0)
+        action, agent = p.get("action") or {}, p.get("agent")
+        cost = implied_cost(action, p.get("est_cost_usd"))
         if not p["ok"]:
             receipts.write("think", action, "bad_proposal: " + "; ".join(p["problems"]), False)
             continue
