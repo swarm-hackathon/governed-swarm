@@ -63,6 +63,9 @@ class Sim:
     def test_flight(self, **body):  # $2,000 per completed run: never retried
         return self._call("POST", "/v1/company/test-stand/flight", body, timeout=120)
 
+    def test_autonomy(self, **body):  # $750 per completed run: never retried
+        return self._call("POST", "/v1/company/test-stand/autonomy", body, timeout=120)
+
     def backfill(self, epoch, after):
         while True:
             page = self._call("GET", "/v1/company/stream?after_seq=%d&limit=1000" % after, retry=True)

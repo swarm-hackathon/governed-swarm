@@ -1,0 +1,62 @@
+"""Free local checks for onboard site software, before paying $750 on the autonomy stand.
+
+Lints the Python subset, then drives step_site through hand-built hazard cases and checks
+the reflex each one must trigger. This does not model the server's physics.
+
+Run:  python3 -m swarm.sitecheck
+"""
+import math
+import sys
+from swarm.agents import site
+
+BASE = {"tick": 1, "health": 1.0, "edac_seu_count": 0, "repair_parts_needed_t": 0.0, "sel_latched": False,
+        "collision_risk_pct": 0.0, "in_conjunction": False, "battery_pct": 0.9, "cme_eta_ticks": -1.0,
+        "flare_active": False, "solar_flux": 1.0, "bus_temp_k": 295.0, "lox_ullage_kpa": 110.0,
+        "lh2_ullage_kpa": 110.0, "lch4_ullage_kpa": 110.0, "solar_dust_coat": 0.0, "auger_glaze_mm": 0.0,
+        "solar_gen_kw": 240.0, "nuclear_gen_kw": 0.0, "base_draw_kw": 6.0, "full_duty_draw_kw": 186.0}
+RANGES = {"duty_cycle": (0.0, 1.5), "heater_kw": (0.0, 150.0), "cryocooler_kw": (0.0, 120.0),
+          "bakeout_kw": (0.0, 50.0), "eds_dust_sweep_kw": (0.0, 25.0), "drill_rpm": (-120.0, 180.0)}
+CASES = [
+    ("nominal", {}, lambda c: c["duty_cycle"] == 1.0 and not c.get("evade_conjunction")),
+    ("latch-up", {"sel_latched": True}, lambda c: c.get("avionics_power_cycle") and c["duty_cycle"] == 0.0),
+    ("memory errors", {"edac_seu_count": 8}, lambda c: c["edac_scrub"]),
+    ("debris risk", {"collision_risk_pct": 4.0}, lambda c: c.get("evade_conjunction")),
+    ("in conjunction", {"in_conjunction": True}, lambda c: c.get("evade_conjunction")),
+    ("CME inbound", {"cme_eta_ticks": 1.0}, lambda c: c["duty_cycle"] <= 0.15),
+    ("flare", {"flare_active": True}, lambda c: c["duty_cycle"] <= 0.15),
+    ("flat battery, weak sun", {"battery_pct": 0.0, "solar_gen_kw": 60.0}, lambda c: 0.2 < c["duty_cycle"] < 0.3),
+    ("flat battery, eclipse", {"battery_pct": 0.0, "solar_gen_kw": 0.0}, lambda c: c["duty_cycle"] == 0.0),
+    ("half battery, eclipse", {"battery_pct": 0.4, "solar_gen_kw": 0.0}, lambda c: c["duty_cycle"] == 0.35),
+    ("flat battery + cryo", {"battery_pct": 0.0, "lox_ullage_kpa": 240.0, "solar_gen_kw": 120.0},
+     lambda c: c["cryocooler_kw"] == 70.0 and c["duty_cycle"] < 0.25),
+    ("cold bus", {"bus_temp_k": 230.0}, lambda c: c["heater_kw"] > 0 and c["coolant_loop"] == "stowed"),
+    ("warm bus 340 K", {"bus_temp_k": 340.0}, lambda c: c["duty_cycle"] <= 0.60 and c["coolant_loop"] == "dual"),
+    ("hot bus 361 K", {"bus_temp_k": 361.0}, lambda c: c["duty_cycle"] == 0.0),
+    ("cryo overpressure", {"lh2_ullage_kpa": 260.0}, lambda c: c["cryocooler_kw"] > 0),
+    ("damaged, parts needed", {"health": 0.8, "repair_parts_needed_t": 0.5}, lambda c: c["auto_repair"]),
+    ("missing telemetry keys", None, lambda c: c["enabled"]),
+]
+
+
+def main():
+    name, src = site.program()
+    problems = site.lint(src)
+    if problems:
+        sys.exit("LINT FAIL:\n  " + "\n  ".join(problems))
+    env = {"clamp": lambda x, lo, hi: max(lo, min(hi, x)), "min": min, "max": max, "abs": abs, "math": math}
+    exec(compile(src, "site_fdir", "exec"), env)
+    step, mem, bad = env["step_site"], {}, 0
+    for label, change, expect in CASES:
+        telem = {} if change is None else dict(BASE, **change)
+        cmd = step(telem, mem)
+        in_range = all(lo <= cmd[k] <= hi for k, (lo, hi) in RANGES.items() if k in cmd)
+        ok = bool(expect(cmd)) and in_range
+        bad += not ok
+        print("%-4s %-24s duty=%.2f %s" % ("ok" if ok else "FAIL", label, cmd["duty_cycle"],
+              {k: v for k, v in cmd.items() if k not in ("duty_cycle", "enabled") and v not in (False, 0.0)}))
+    print("%s (%d bytes): lint OK, %d/%d cases pass" % (name, len(src.encode()), len(CASES) - bad, len(CASES)))
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()
