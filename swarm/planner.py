@@ -1,7 +1,7 @@
 """Phase goals. Runs between phases only, never in a flight loop.
 Rule-based for now: a failed phase stops the mission and is reported. A Claude re-planner plugs in at on_failure()."""
 import asyncio
-from swarm import receipts
+from swarm import receipts, replan
 from swarm.agents import flight, industry, navigation
 
 
@@ -24,6 +24,14 @@ class Planner:
     async def run(self):
         lim, phases = self.phases()
         match = self.api.event()["world_name"]
+        for _ in range(20):  # wait for one telemetry_pulse (one tick ~2.5 s)
+            if "assemblies" in self.state.pulse:
+                break
+            await asyncio.sleep(0.5)
+        have = {a["assembly_id"] for a in self.state.pulse.get("assemblies", [])}
+        if flight.ASM not in have:
+            # Don't buy fuel for a rocket we don't own.
+            return self.on_failure("preflight", "%s not in live assemblies %s" % (flight.ASM, sorted(have)))
         for name, agent, proposals in phases:
             done_key = "done:%s:%s" % (match, name)
             if self.state.get(done_key):
@@ -61,4 +69,12 @@ class Planner:
 
     def on_failure(self, phase, why):
         receipts.write("planner", {"phase": phase}, why, False)
-        print("STOPPED at %s: %s" % (phase, why))
+        advice = replan.advise(phase, why, self.state.pulse)
+        # Advisory only: the decision is logged; a retry happens on the next run with a new attempt key.
+        receipts.write("replanner", {"phase": phase, "decision": advice["decision"],
+                                     "wait_ticks": advice["wait_ticks"]},
+                       advice["reason"], advice["decision"] != "stop",
+                       {"model": advice["model"], "tick": self.state.pulse.get("tick")})
+        print("STOPPED at %s: %s\n  re-planner (%s): %s, %s" % (
+            phase, why, advice["model"], advice["decision"], advice["reason"]))
+        return advice
