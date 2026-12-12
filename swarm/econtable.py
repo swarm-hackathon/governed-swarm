@@ -22,6 +22,8 @@ MATCH_TICKS = 10080
 CASH_FLOOR = 1_000_000          # swarm/supervisor.py CASH_RESERVE
 ROCKET_AND_FUEL = 435_000       # upper estimate: lifter 308.6k + propellant 126k (not yet server-confirmed)
 LIFT_T = 13.5                   # starter lifter payload from the catalog blueprint; kits plus cargo
+LIT_SHARE = {"highland_basin": 0.5, "shackleton_rim": 0.67, "malapert_ridge": 0.6,
+             "mare_tranquillitatis": 0.4, "moon": 0.4}   # measured, ticks 3648-3740
 TANKER_T = 20.0                 # propellant cargo per tanker flight; PR 19 puts the no-margin limit at 24.7 t
 TICKS_TO_ORBIT = 60             # build, fuel, weather hold, ascent, deploy: a guess until mission 2 has flown
 # node: (sunlit fraction, power coupling) from PHYSICS_SPEC section 5; sunlit is the low end of the range
@@ -110,8 +112,11 @@ def main():
     print("  Assumes ore per tick = %.1f t x grade (unverified), refining 1.6 t ore -> 0.48 t refined." % dig)
     print("  %-7s %12s %14s %16s %16s" % ("grade", "ore t/tick", "refined t/tick",
                                           "$/tick at $%dk bid" % (bid / 1000), "$/tick at Earth $%dk" % (earth / 1000)))
+    lit = LIT_SHARE.get(site.RIG_SITE, 0.5)
+    print("  At %s the rig works about %.0f%% of the time (it sleeps through the night), included below."
+          % (site.RIG_SITE, 100 * lit))
     for grade in (0.004, 0.02, 0.05, 0.10, 0.25):
-        ore = dig * grade
+        ore = dig * grade * lit
         ref = min(ore * 0.48 / 1.6, refine_cap)
         print("  %-7.3f %12.3f %14.4f %16s %16s" % (grade, ore, ref, f"{ref * bid:,.0f}", f"{ref * earth:,.0f}"))
     print("  The refined metal only earns once it is at a market: the $%s bid is at leo_freeflyer, Earth pays on "
@@ -135,6 +140,12 @@ def main():
         cost = rig_usd + (1 + tankers) * ROCKET_AND_FUEL + max(0.0, prop - 12.5) * usd_per_t_prop
         fits = "" if prop <= 110.0 else "  NOT POSSIBLE: exceeds the stage's 110 t tanks"
         print("  %-42s %8.0f %9.1f %8d %11s%s" % (label, dv, prop, tankers, f"{cost:,.0f}", fits))
+    hub = cat["spot_prices_by_hub"].get("leo_return", {})
+    if hub:
+        hub_usd = 48.0 * (0.857 * hub["lox"] + 0.143 * hub["lh2"]) * 1.07
+        print("  %-42s %8.0f %9.1f %8d %11s  one launch; only if a LEO hub sells propellant (unverified)"
+              % ("Lane 2 plan (PR 25): buy 48 t at leo_return", 5900.0, 60.0, 0,
+                 f"{rig_usd + ROCKET_AND_FUEL + hub_usd:,.0f}"))
     print("  No leg above brings refined metal back: the solver gives about 8.0 km/s from the lunar rim to LEO.")
 
     # --- Shipyard route. Satellites cannot be bought on Earth (receipt at tick 2524), so every route is:
