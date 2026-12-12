@@ -46,8 +46,14 @@ solar_power_transmitter is Earth-buildable (PowerSat-1T, beam_station_mk1: vacuu
 zero_g_semiconductors and rare_earths (silicon is fine). Our rocket lifts about 13.5 t to leo_freeflyer, not to GEO.
 Wear follows debris tonnes at the node (catalog nodes[].orbital_debris_t); the supervisor blocks launches above
 DEBRIS_MAX_T and new builds while any station we have is faulted, hot or below 95% health.
-repair_assembly uses co-located structural_parts (docs); unconfirmed on our server: it may also need a
-fabricator or shipyard_core at the node, and avionics below 65% health. Insurance (+8% premium, 45% payout, catalog economy) pays only if the
+repair_assembly uses co-located structural_parts and, confirmed on our server (tick 6315), a fabricator,
+shipyard_core or rover at the node: without one it fails. Measured NEV values (our leaderboard row, tick 6500):
+a rocket on the pad counts 0.8 x build cost, a stowed kit 0.8 x build cost, an active off-Earth station
+import cost x 1.10 x health, loaded propellant counts 0. Measured LEO result: powersat-1 earned about $150/tick
+and lived 240 ticks ($36.9k) before a debris wave (5 t to 32 t in 60 ticks, wear 0.75-1%/tick) destroyed it;
+the rocket that carried it wore out too. So a LEO launch must earn more than the rocket's pad value
+(about $197k) to be worth it: do not propose one. Stowed kits and propellant can be sold to another team
+(transfer_cargo with kits, transfer_propellant to a peer); a sale above 0.8 x build cost raises NEV. Insurance (+8% premium, 45% payout, catalog economy) pays only if the
 loss chance is above 0.08/0.45, about 18%. No new launch when payback exceeds about 0.6 x the ticks left. Consider: buy orders for scarce inputs at a price that still pays back, selling into
 rival bids, RFPs we could win, P2P listings (refining, commodity supply, rideshare), or anything Earth-buildable
 that earns. Every proposal must be a complete sim action with every required field, for example
