@@ -45,7 +45,7 @@ class Planner:
             # Bind FDIR to the rocket ON THE PAD: lifters 1 and 3 overheated on arrival (ticks 609, 4440)
             # because their site program was bound only after they parked in orbit.
             ("protect_rocket", "site", lambda: site.protect(rocket()), None),
-            ("launch", "flight", lambda: flight.launch(az, rocket(), [site.KIT_LABEL]), None),
+            ("launch", "flight", lambda: flight.launch(az, rocket(), flight.kits_to_fly(site.KIT_LABEL)), None),
             ("arrival", None, rocket, None),
             ("deploy", "site", site.deploy, "sat_id"),
             ("bind_site", "site", lambda: site.bind_and_enable(sat())[:1], None),
