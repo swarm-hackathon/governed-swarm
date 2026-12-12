@@ -3,7 +3,7 @@ import hashlib
 from swarm import sim
 from swarm.agents.industry import ASM
 
-DEST = "leo_return"
+DEST = "leo_equatorial"  # pad earth_pacific_sea_beta is at lat 0.2: due-east launch, staging orbit for geo_ring (0.2 deg)
 
 
 def program():
