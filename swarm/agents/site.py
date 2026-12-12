@@ -80,3 +80,13 @@ def bind_and_enable(assembly_id):
     name, _ = program()
     return [({"kind": "bind_site_autonomy", "assembly_id": assembly_id, "program_id": name}, 0.0),
             ({"kind": "set_policy", "assembly_id": assembly_id, "enabled": True, "duty_cycle": 1.0}, 0.0)]
+
+
+def protect(assembly_id):
+    """Bind FDIR to a vehicle parked in orbit (the rocket after it delivers the kit).
+
+    Our first lifter had no site program: its bus overheated (326 K at arrival, 363 K fifty ticks
+    later), it lost power, stopped dodging and was destroyed by debris 90 ticks after arrival.
+    """
+    name, _ = program()
+    return [({"kind": "bind_site_autonomy", "assembly_id": assembly_id, "program_id": name}, 0.0)]
