@@ -91,6 +91,11 @@ def accept_paying_contracts(api, state, sup, live):
     except Exception as e:
         print("[contracts] unavailable: %s" % e, flush=True)
         return
+    try:  # our asking prices: a licence sells for at least 90% of the listed price of the program it names
+        asks = [(l.get("description", "").lower(), float(l.get("unit_price") or 0.0)) for l in
+                api._call("GET", "/v1/p2p/listings", retry=True).get("listings", []) if l.get("company_id") == OUR_ID]
+    except Exception:
+        asks = []
     for c in rows:
         cid = c.get("contract_id") or c.get("id")
         if not cid or str(c.get("status", "")).lower() not in ("proposed", "pending", "open") or state.get("seen:" + cid):
@@ -99,7 +104,10 @@ def accept_paying_contracts(api, state, sup, live):
         terms = json.dumps(c.get("terms"), default=str).lower()
         pay = float(c.get("payment") or 0.0)
         kind = str((c.get("terms") or {}).get("kind", "")).lower() if isinstance(c.get("terms"), dict) else ""
-        ok = (proposer and proposer != OUR_ID and pay > 0 and kind not in OBLIGATIONS
+        prog = str((c.get("terms") or {}).get("program_id") or (c.get("terms") or {}).get("blueprint_id") or "").lower() \
+            if isinstance(c.get("terms"), dict) else ""
+        floor = max([0.9 * price for desc, price in asks if prog and prog in desc], default=0.0)
+        ok = (proposer and proposer != OUR_ID and pay > 0 and pay >= floor and kind not in OBLIGATIONS
               and any(k in terms for k in SAFE_TERMS))
         action = {"kind": "accept_p2p_contract", "contract_id": cid}
         if ok and sup.check("market", action, 0.0):
