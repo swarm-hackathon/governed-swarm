@@ -8,10 +8,12 @@ SCOPE = {
     "navigation": set(),
     # P2P services (software licences etc.). $0 budget: it may list and accept, never pay.
     "market": {"publish_service_listing", "accept_p2p_contract", "send_comms"},
+    # Paid market intel (Banjoberg data pass etc.): small prepaid software licences only.
+    "intel": {"send_comms", "propose_p2p_contract"},
     "site": {"upload_site_autonomy", "bind_site_autonomy", "register_blueprint", "build_assembly",
              "deploy_kit", "set_policy", "test_autonomy"},
 }
-BUDGET_USD = {"market": 0, "flight": 20_000, "industry": 500_000, "site": 400_000}  # per process run; tune, do not delete
+BUDGET_USD = {"market": 0, "intel": 1_000, "flight": 20_000, "industry": 500_000, "site": 400_000}  # per process run; tune, do not delete
 CASH_RESERVE = 1_000_000
 TEST_FEE = 2_000
 
