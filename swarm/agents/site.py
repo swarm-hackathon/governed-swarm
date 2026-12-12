@@ -55,6 +55,8 @@ REFINERY_YARD = {"name": "yard_refinery", "frame": "frame_orbital",
 MINING_RIG = {"name": "rare_rig_mk2", "frame": "frame_mobile",
               "modules": ["extractor", "processor", "solar_array", "solar_array", "radiator", "battery_bank"]}
 RIG_LABEL = "rare-rig-1"
+RIG_SITE = "highland_basin"      # see the table above; not shackleton_rim
+RIG_UNSAFE_SITES = ("shackleton_rim", "shackleton_crater")  # below the 218 K freeze limit when the battery is flat
 YARD_LABEL = "yard-1"
 BOM_FIELDS = {"fab_avionics_t": "avionics", "fab_parts_t": "structural_parts", "fab_rare_t": "refined_rare",
               "fab_semiconductors_t": "zero_g_semiconductors", "fab_thorium_t": "thorium_isotopes",
