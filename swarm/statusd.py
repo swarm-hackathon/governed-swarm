@@ -104,6 +104,11 @@ def status():
     recent, counts = _receipts()
     out["decisions"] = counts
     out["recent_decisions"] = [{k: r.get(k) for k in ("ts", "agent", "action", "rule", "allowed")} for r in recent]
+    try:  # rules, gate decisions, traces and checkpoints, all local (swarm/governance.py)
+        from swarm import governance
+        out["governance"] = governance.summary()
+    except Exception as e:
+        out["governance"] = {"error": "%s: %s" % (type(e).__name__, str(e)[:120])}
     return out
 
 
