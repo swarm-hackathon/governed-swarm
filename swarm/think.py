@@ -1,0 +1,137 @@
+"""Lane 1 strategic loop: Fable 5.2 looks at the whole market every N ticks and proposes moves; the
+supervisor decides what is sent.
+
+    python -m swarm.main think                 # one cycle, dry: proposals are checked and receipted, nothing sent
+    python -m swarm.main think --loop          # every THINK_EVERY ticks, dry
+    python -m swarm.main think --loop --live   # sends what passes the supervisor AND the auto-send rules
+
+Two speeds, as in the hackathon's hybrid-swarm design: deterministic code flies and fabricates; this loop
+runs between ticks, reads only free endpoints and the stored stream, and never touches a flight loop.
+
+Auto-send rules (on top of Supervisor.check: scope, per-agent budget, $1M reserve, safety rules):
+  - action kind is in AUTO_KINDS (market orders, small spot trades, policies, blueprint registration);
+  - estimated cost of the action is at most AUTO_USD, and the loop's total stays under LOOP_USD.
+Anything else that the supervisor allows is written to runs/proposals.jsonl as "needs_team" and printed,
+so Lane 1 can put it to the team before running it. Every decision leaves a receipt.
+"""
+import json
+import os
+import sqlite3
+import sys
+import time
+
+from swarm import receipts, strategist
+from swarm.state import RUNS
+from swarm.supervisor import Supervisor
+
+THINK_EVERY = int(os.environ.get("THINK_EVERY", "40"))      # ticks between cycles
+AUTO_USD = float(os.environ.get("THINK_AUTO_USD", "10000"))  # per action, sent without asking
+LOOP_USD = float(os.environ.get("THINK_LOOP_USD", "25000"))  # per process, sent without asking
+AUTO_KINDS = {"post_market_order", "cancel_market_order", "spot_trade", "register_blueprint", "set_policy",
+              "bind_site_autonomy"}
+FREE = ("/v1/rfps", "/v1/p2p/listings", "/v1/comms")
+
+QUESTION = """Periodic review (not a failure, not the end of a mission). Look at everything below and decide:
+"build" = there are concrete moves worth making now (put them in proposals), or "hold" = do nothing this cycle.
+Score is NEV at match end; debt and hardware that does not earn lower it, cash held does not.
+Known facts: every power or compute satellite needs refined_rare and zero_g_semiconductors; Earth spot refuses
+both and rare_earths (silicon is fine). No player sells them yet. Our rocket can lift about 13.5 t to
+leo_freeflyer, not to GEO. Consider: buy orders for scarce inputs at a price that still pays back, selling into
+rival bids, RFPs we could win, P2P listings (refining, commodity supply, rideshare), or anything Earth-buildable
+that earns. Every proposal must be a complete sim action with every required field, for example
+{"kind":"post_market_order","node_id":"leo_freeflyer","commodity":"refined_rare","side":"buy",
+ "limit_price":90000,"quantity":1.7,"ttl_ticks":240}. Keep est_cost_usd honest (price x quantity plus fees)."""
+
+
+def _trim(obj, n=6000):
+    s = json.dumps(obj, default=str)
+    return s if len(s) <= n else s[:n] + "...(truncated)"
+
+
+def _stored(db=RUNS / "swarm.db", n=8):
+    """Our own assemblies and the latest action receipts, from the persisted stream (free)."""
+    out = {"assemblies": [], "recent_sim_receipts": []}
+    if not db.exists():
+        return out
+    con = sqlite3.connect("file:%s?mode=ro" % db, uri=True)
+    row = con.execute("select data from packets where kind='telemetry_pulse' order by tick desc limit 1").fetchone()
+    if row:
+        p = json.loads(row[0])
+        out["assemblies"] = [{k: a.get(k) for k in ("assembly_id", "label", "node_id", "health", "in_transit")}
+                             for a in p.get("assemblies") or []]
+    for (d,) in con.execute("select data from packets where kind='action_receipt' order by tick desc limit ?", (n,)):
+        r = json.loads(d)
+        out["recent_sim_receipts"].append({"ok": r.get("ok"), "summary": str(r.get("summary"))[:200]})
+    return out
+
+
+def context(api):
+    econ = strategist.econ_context()  # catalog, market macro, whoami, order book via Lane 3's econtable
+    ctx = {"kind": "next_mission", "question": QUESTION, "econ_table": econ,
+           "telemetry": {"tick": econ["tick"], "cash": econ["cash_usd"]}, **_stored()}
+    for path in FREE:
+        try:
+            ctx[path.rsplit("/", 1)[-1]] = _trim(api._call("GET", path, retry=True))
+        except Exception as e:  # a missing feed must not stop the cycle
+            ctx[path.rsplit("/", 1)[-1]] = "unavailable: %s" % e
+    return ctx
+
+
+def cycle(api, state, sup, live, sent_so_far=0.0, advise=strategist.advise):
+    """One think cycle. Returns dollars auto-sent this cycle."""
+    who = api.whoami()
+    state.pulse.update(cash=who["cash_usd"], tick=who["tick"])
+    advice = advise(context(api))
+    print("[think] tick %s: %s (%s via %s) %s" % (who["tick"], advice["decision"], advice.get("model"),
+                                                 advice.get("path"), advice["reason"]), flush=True)
+    if advice["decision"] != "build":
+        return 0.0
+    batch, spent = [], 0.0
+    for p in advice["proposals"]:
+        action, agent, cost = p.get("action") or {}, p.get("agent"), p.get("est_cost_usd", 0.0)
+        if not p["ok"]:
+            receipts.write("think", action, "bad_proposal: " + "; ".join(p["problems"]), False)
+            continue
+        if not sup.check(agent, action, cost):  # scope, budget, reserve, safety; writes its own receipt
+            continue
+        auto = action.get("kind") in AUTO_KINDS and cost <= AUTO_USD and sent_so_far + spent + cost <= LOOP_USD
+        if auto and live:
+            batch.append(action)
+            spent += cost
+        else:
+            why = "dry_run" if auto else "needs_team"
+            rec = {"ts": time.time(), "tick": who["tick"], "agent": agent, "action": action,
+                   "est_cost_usd": cost, "why": why, "rationale": advice["reason"]}
+            with open(RUNS / "proposals.jsonl", "a") as f:
+                f.write(json.dumps(rec) + "\n")
+            receipts.write("think", action, why, False, {"tick": who["tick"], "est_cost": cost})
+            print("  [%s] %s $%s %s" % (why, agent, format(round(cost), ","), json.dumps(action)), flush=True)
+    for i, action in enumerate(batch):  # one action per batch: order inside a batch is not guaranteed
+        res = api.submit([action], "think-%d-%d" % (who["tick"], i))
+        print("  [sent] %s -> %s" % (json.dumps(action), res), flush=True)
+    return spent
+
+
+def main(api, state, argv):
+    live, loop = "--live" in argv, "--loop" in argv
+    sup = Supervisor(state)
+    sent, last = 0.0, None
+    while True:
+        tick = api.whoami()["tick"]
+        if last is None or tick - last >= THINK_EVERY:
+            last = tick
+            try:
+                sent += cycle(api, state, sup, live, sent)
+            except Exception as e:  # keep thinking; the receipt says what broke
+                receipts.write("think", {"kind": "cycle"}, "error: %s: %s" % (type(e).__name__, str(e)[:200]), False)
+                print("[think] cycle error: %s" % e, flush=True)
+        if not loop:
+            return
+        time.sleep(20)
+
+
+if __name__ == "__main__":
+    from swarm.adapter import Sim
+    from swarm.state import State
+    st = State()
+    main(Sim(st), st, sys.argv[1:])

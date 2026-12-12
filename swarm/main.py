@@ -4,6 +4,7 @@
   qualify           official flight test stand ($2,000 game money)
   ingest            persist the live stream ($0)
   run [--live]      stream + mission; without --live nothing is submitted
+  think [--loop] [--live]  Fable 5.2 reviews the market every THINK_EVERY ticks; supervisor gates sends
 """
 import asyncio, json, sys, time
 from swarm import sim
@@ -64,6 +65,9 @@ def main():
         qualify(api, state)
     elif cmd == "ingest":
         asyncio.run(api.ingest())
+    elif cmd == "think":
+        from swarm import think
+        think.main(api, state, sys.argv[2:])
     elif cmd == "run":
         asyncio.run(run(api, state, "--live" in sys.argv))
     else:
