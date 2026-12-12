@@ -14,6 +14,7 @@ but the reason says the check was skipped. Humans can turn either check off with
 import os
 
 DEBRIS_MAX_T = float(os.environ.get("DEBRIS_MAX_T", "12"))   # tonnes of debris at the destination node
+COLLISION_MAX_PCT = float(os.environ.get("COLLISION_MAX_PCT", "40"))   # team rule: FDIR proven only to ~38%
 SOAK_HEALTH = float(os.environ.get("SOAK_HEALTH", "0.95"))   # every station at or above this before the next one
 HOT_K = 332.0                                                # bus temperature where duty gets capped
 GATED_KINDS = ("launch_transit", "build_assembly")
@@ -90,4 +91,9 @@ def check(action, pulse=None, risk=None):
             safer = ", ".join("%s %.1f t" % s for s in safest_nodes(risk, n=3))
             return False, "orbit_debris_too_high", "%s has %.1f t of debris (limit %.0f t). Lowest now: %s" % (
                 dest, r["debris_t"], DEBRIS_MAX_T, safer)
+        if r.get("collision_pct", 0.0) > COLLISION_MAX_PCT:
+            ok = sorted((k, v.get("collision_pct", 0.0)) for k, v in risk.items()
+                        if v["debris_t"] <= DEBRIS_MAX_T and v.get("collision_pct", 0.0) <= COLLISION_MAX_PCT)
+            return False, "collision_risk_too_high", "%s has %.1f%% collision risk (limit %.0f%%). Clear now: %s" % (
+                dest, r["collision_pct"], COLLISION_MAX_PCT, ", ".join("%s %.0f%%" % o for o in ok[:3]) or "none")
     return True, "launch_gate_clear", ""
