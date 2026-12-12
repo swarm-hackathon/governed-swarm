@@ -33,12 +33,23 @@ def is_stage(a):
     return label.startswith(STAGE_PREFIXES) or str(a.get("assembly_id", "")).startswith("asm_starter")
 
 
+def known_health(a):
+    """Numeric health if the pulse carries one, else None (never 0: a missing field is not a wreck)."""
+    h = a.get("health")
+    return float(h) if isinstance(h, (int, float)) and not isinstance(h, bool) else None
+
+
 def plan(assemblies, tick, program, memo):
     """Pure decision step. Returns [(action, reason, scrap_reason)]; memo is the keeper's saved memory."""
     out = []
     for a in assemblies or []:
-        aid, node, health = a.get("assembly_id"), a.get("node_id") or "", float(a.get("health") or 0.0)
+        aid, node = a.get("assembly_id"), a.get("node_id") or ""
         if not aid or node.startswith("earth") or a.get("in_transit"):
+            continue
+        health = known_health(a)
+        if health is None:
+            # Out of high-gain contact the pulse has no health (low_rate_beacon sends health_bucket,
+            # occluded_blackout sends nothing; protocol 5.3). Unknown is never a wreck: do nothing.
             continue
         name = a.get("label") or aid
         if health <= WRECK_HEALTH:
@@ -64,8 +75,8 @@ def plan(assemblies, tick, program, memo):
 def wear_per_tick(assemblies, tick, memo):
     """Median health lost per tick since the last pass; drives the faster cadence in a debris storm."""
     last = memo.get("health_snapshot")
-    now = {a["assembly_id"]: float(a.get("health") or 0) for a in assemblies or []
-           if a.get("assembly_id") and not (a.get("node_id") or "").startswith("earth")}
+    now = {a["assembly_id"]: known_health(a) for a in assemblies or []
+           if a.get("assembly_id") and not (a.get("node_id") or "").startswith("earth") and known_health(a) is not None}
     memo["health_snapshot"] = {"tick": tick, "health": now}
     if not last or tick <= last["tick"]:
         return 0.0
