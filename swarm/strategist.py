@@ -91,7 +91,8 @@ def _paths():
     out = []
     url, key = os.environ.get("DURABLE_API_URL", "").rstrip("/"), os.environ.get("DURABLE_API_KEY")
     project = os.environ.get("DURABLE_PROJECT")
-    if url and key and project:
+    # Durable is opt-in (LLM_BACKEND=durable); the default runs on direct Anthropic with local governance.
+    if url and key and project and os.environ.get("LLM_BACKEND", "anthropic").strip().lower() == "durable":
         out.append(("durable", durable_kwargs(url, key, project)))
     if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"):
         out.append(("anthropic", {}))
