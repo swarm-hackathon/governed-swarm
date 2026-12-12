@@ -15,5 +15,6 @@ keep() {  # keep <log> <args...>: rerun forever, 10 s back-off
 }
 keep runs/ingest.log ingest &
 keep runs/think.log think --loop --live &
+(while true; do .venv/bin/python -u -m swarm.pricing --loop >> runs/pricing.log 2>&1; sleep 10; done) &  # shield price follows demand
 echo "[handsoff] ingest + think running; caffeinate pid $$"
 exec caffeinate -dimsu -w $$ sleep 2147483647
