@@ -26,12 +26,13 @@ class State:
             self.db.execute("insert or replace into kv values(?,?)", (key, json.dumps(value)))
 
     def add_packet(self, epoch, p):
+        # Packet and cursor commit together (protocol 4.1: persist (epoch, seq) atomically).
         with self.lock, self.db:
             self.db.execute("insert or ignore into packets values(?,?,?,?,?)",
                             (epoch, p["seq"], p.get("tick"), p["kind"], json.dumps(p.get("data"))))
+            self.db.execute("insert or replace into kv values('cursor',?)", (json.dumps([epoch, p["seq"]]),))
         if p["kind"] == "telemetry_pulse":
             self.pulse = p["data"]
-        self.put("cursor", [epoch, p["seq"]])
 
     def packets(self, kind, after_seq=0):
         epoch = (self.get("cursor") or [0, 0])[0]
