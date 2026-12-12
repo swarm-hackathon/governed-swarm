@@ -19,7 +19,8 @@ COMPUTE_SAT = {"name": "compute_sat_mk1", "frame": "frame_orbital",
 # Heat: 139 kW generated vs 258 kW rejected. Not yet built or flown.
 POWER_SAT = {"name": "power_sat_mk1", "frame": "frame_orbital",
              "modules": ["solar_power_transmitter", "solar_power_transmitter", "radiator"]}
-KIT_LABEL = "compute-sat-1"
+PAYLOAD = POWER_SAT  # first launch; the power market is ~5% full vs ~63% for compute
+KIT_LABEL = "power-sat-1"
 
 BANNED = (ast.Lambda, ast.ClassDef, ast.Try, ast.With, ast.Global, ast.Nonlocal, ast.Delete,
           ast.Assert, ast.Yield, ast.YieldFrom, ast.Is, ast.IsNot, ast.ImportFrom, ast.ListComp,
@@ -46,8 +47,9 @@ def program():
     return "fdir_" + hashlib.sha1(src.encode()).hexdigest()[:8], src
 
 
-def blueprint_cost(modules_catalog, manufacturing_mult, bp=COMPUTE_SAT):
+def blueprint_cost(modules_catalog, manufacturing_mult, bp=None):
     """Estimated cash to build the payload at an Earth spaceport, and its dry mass in tonnes."""
+    bp = bp or PAYLOAD
     by_kind = {m["kind"]: m for m in modules_catalog}
     kinds = [bp["frame"]] + bp["modules"]
     cost = sum(by_kind[k]["import_cost"] for k in kinds) * IMPORT_MARKUP * manufacturing_mult
@@ -60,12 +62,12 @@ def upload():
 
 
 def build_kit(spaceport_id, est_cost):
-    return [({"kind": "register_blueprint", **COMPUTE_SAT}, 0.0),
-            ({"kind": "build_assembly", "blueprint_id": COMPUTE_SAT["name"], "node_id": spaceport_id,
+    return [({"kind": "register_blueprint", **PAYLOAD}, 0.0),
+            ({"kind": "build_assembly", "blueprint_id": PAYLOAD["name"], "node_id": spaceport_id,
               "packed": True, "label": KIT_LABEL}, est_cost)]
 
 
-def deploy_and_bind(assembly_label="compute-sat-1"):
+def deploy_and_bind(assembly_label=KIT_LABEL):
     """After arrival: unpack the kit, bind FDIR, then switch it on. Order matters."""
     name, _ = program()
     return [({"kind": "deploy_kit", "kit_id": KIT_LABEL, "label": assembly_label}, 0.0),
