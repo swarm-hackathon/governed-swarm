@@ -87,6 +87,10 @@ def lint(source):
             out.append("line %s: %s not supported" % (getattr(node, "lineno", "?"), type(node).__name__))
         if isinstance(node, ast.AugAssign) and isinstance(node.op, (ast.FloorDiv, ast.Mod, ast.Pow)):
             out.append("line %d: augmented %s not supported" % (node.lineno, type(node.op).__name__))
+        if isinstance(node, (ast.Assign, ast.For)) and any(isinstance(t, ast.Tuple) for t in
+                                                           (node.targets if isinstance(node, ast.Assign) else [node.target])):
+            # The sim's compiler rejects "a, b = x, y" ("unexpected token Comma"): one name per assignment.
+            out.append("line %d: tuple assignment not supported" % node.lineno)
         if isinstance(node, ast.Import) and any(a.name != "math" for a in node.names):
             out.append("line %d: only 'import math' is allowed" % node.lineno)
     return out

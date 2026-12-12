@@ -30,8 +30,10 @@ def step_site(telem, mem):
         cmd["auto_repair"] = True
         cmd["repair_kw"] = 12.0
     # 3. Coolant leak: isolate onto the healthy loop (a leaking loop on "dual" bleeds health every tick).
-    la, lb = telem.get("loop_a_kpa", 0.0), telem.get("loop_b_kpa", 0.0)
-    pa, pb = mem.get("pa", la), mem.get("pb", lb)
+    la = telem.get("loop_a_kpa", 0.0)
+    lb = telem.get("loop_b_kpa", 0.0)
+    pa = mem.get("pa", la)
+    pb = mem.get("pb", lb)
     if la > 0.0 or lb > 0.0:
         a_bad = la < pa - 5.0 or la < 0.8 * lb or la < 150.0
         b_bad = lb < pb - 5.0 or lb < 0.8 * la or lb < 150.0
@@ -52,7 +54,8 @@ def step_site(telem, mem):
     elif batt < 0.25:
         cmd["duty_cycle"] = min(cmd["duty_cycle"], 0.2)
     # 6. Thermal: never run more load than the radiators reject above 300 K; taper from 324 K.
-    hgen, hrej = telem.get("heat_gen_kw", 0.0), telem.get("heat_reject_kw", 0.0)
+    hgen = telem.get("heat_gen_kw", 0.0)
+    hrej = telem.get("heat_reject_kw", 0.0)
     if hgen > 1.0 and hrej > 1.0 and t_bus > 300.0:
         cmd["duty_cycle"] = min(cmd["duty_cycle"], clamp(hrej / hgen, 0.1, 1.0))
     if t_bus > 324.0:

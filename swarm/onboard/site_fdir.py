@@ -23,8 +23,10 @@ def step_site(telem, mem):
     #    Loop-A leaked 32 kPa/tick; the sim's own advice is coolant_loop=2 (Loop-B) for an A leak.
     #    A loop under 150 kPa is treated as leaking even if it fell slowly. If both loops are low there is
     #    nothing healthy to switch to, so stay on both.
-    la, lb = telem.get("loop_a_kpa", 0.0), telem.get("loop_b_kpa", 0.0)
-    pa, pb = mem.get("loop_a_prev", la), mem.get("loop_b_prev", lb)
+    la = telem.get("loop_a_kpa", 0.0)
+    lb = telem.get("loop_b_kpa", 0.0)
+    pa = mem.get("loop_a_prev", la)
+    pb = mem.get("loop_b_prev", lb)
     if la > 0.0 or lb > 0.0:
         a_bad = la < pa - 5.0 or la < 0.8 * lb or la < 150.0
         b_bad = lb < pb - 5.0 or lb < 0.8 * la or lb < 150.0
@@ -74,7 +76,8 @@ def step_site(telem, mem):
     # 5. Thermal envelope 245..335 K (freeze damage < 218 K, runaway damage > 395 K).
     #    Above 300 K, run no more load than the radiators can reject, and taper from 324 K so the bus never
     #    reaches the hard limits below. lifter-3 arrived at 391 K with nothing throttling it.
-    hgen, hrej = telem.get("heat_gen_kw", 0.0), telem.get("heat_reject_kw", 0.0)
+    hgen = telem.get("heat_gen_kw", 0.0)
+    hrej = telem.get("heat_reject_kw", 0.0)
     if hgen > 1.0 and hrej > 1.0 and t_bus > 300.0:
         cmd["duty_cycle"] = min(cmd["duty_cycle"], clamp(hrej / hgen, 0.1, 1.0))
     if t_bus > 324.0:
