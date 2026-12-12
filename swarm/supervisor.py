@@ -1,5 +1,6 @@
 """Scope and budget check for every proposed action. Allow or block, and always leave a receipt."""
 from swarm import receipts
+from swarm.localgov import Governance
 
 SCOPE = {
     "flight": {"upload_flight_software", "bind_flight_software", "launch_transit", "test_flight"},
@@ -15,10 +16,23 @@ CASH_RESERVE = 1_000_000
 TEST_FEE = 2_000
 
 
+def _gov_path(state):
+    """The gate database lives beside the state database (runs/governance.db next to runs/swarm.db)."""
+    try:
+        from pathlib import Path
+        return Path(state.db.execute("pragma database_list").fetchone()[2]).parent / "governance.db"
+    except Exception:
+        return None
+
+
 class Supervisor:
-    def __init__(self, state):
+    def __init__(self, state, gov=None):
         self.state = state
         self.spent = {}
+        try:
+            self.gov = gov or Governance(_gov_path(state))
+        except Exception:  # no gate db: the supervisor's own checks still run
+            self.gov = None
 
     def check(self, agent, action, est_cost=0.0, azimuth_limits=None, site_ready=None, vehicle_ready=None):
         """site_ready: True once onboard site software is uploaded for the payload, False if not, None if unknown.
@@ -47,6 +61,19 @@ class Supervisor:
             rule, ok = "launch_without_vehicle_fdir", False
         elif kind == "spot_trade" and abs(action["delta_tonnes"]) > 500:
             rule, ok = "trade_size_cap", False
+        # Local action gate (swarm/localgov.py): hard rules from rules.yaml, right before anything is sent.
+        # Fail-open: if the gate itself raises, the decision above stands unchanged (it can never block or send).
+        try:
+            if ok:
+                verdict, grule, why = self.gov.check_action(action, agent=agent, caller="dispatcher", cash=cash,
+                                                            est_cost=est_cost, cash_floor=CASH_RESERVE,
+                                                            site_ready=site_ready, tick=self.state.pulse.get("tick"))
+                if verdict != "allow":
+                    rule, ok = "gate_%s:%s" % (verdict, grule), False
+            else:
+                self.gov.log_decision(agent, action, "deny", rule, tick=self.state.pulse.get("tick"), cash=cash)
+        except Exception:
+            pass
         if ok:
             self.spent[agent] = self.spent.get(agent, 0) + est_cost
         shown = {k: v for k, v in action.items() if k not in ("source", "script")}
