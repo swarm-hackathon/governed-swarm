@@ -184,3 +184,28 @@ def test_budget_survives_a_restart(tmp_path):
     assert Supervisor(st).check("industry", trade, 150_000)          # a new process: 450k of 500k used
     assert not Supervisor(st).check("industry", trade, 100_000)      # a third process cannot refill the budget
     assert Supervisor(st).spent["industry"] == 450_000
+
+
+def test_keeper_never_scraps_an_asset_it_cannot_see():
+    from swarm import keeper
+    out_of_contact = [{"assembly_id": "asm-1", "label": "station-1", "node_id": "leo_return", "link_tier": "low_rate_beacon",
+                       "health_bucket": "nominal"},
+                      {"assembly_id": "asm-2", "label": "station-2", "node_id": "farside_relay", "link_tier": "occluded_blackout"}]
+    assert keeper.plan(out_of_contact, 100, "fdir_x", {}) == []
+    wreck = [{"assembly_id": "asm-3", "label": "station-3", "node_id": "leo_return", "health": 0.02}]
+    memo = {}  # a wreck is scrapped only after a numeric low reading on 2 consecutive pulses (#60)
+    assert "scrap_assembly" not in [a["kind"] for a, _, _ in keeper.plan(wreck, 100, "fdir_x", memo)]
+    assert [a["kind"] for a, _, _ in keeper.plan(wreck, 101, "fdir_x", memo)] == ["scrap_assembly"]
+
+
+def test_cash_reserve_does_not_block_free_actions(gov):
+    sup = Supervisor(FakeState(900_000), gov=gov)       # cash under the $1M reserve
+    assert sup.check("keeper", {"kind": "bind_site_autonomy", "assembly_id": "asm-1", "program_id": "p"}, 0.0)
+    assert not sup.check("industry", {"kind": "spot_trade", "node_id": "earth", "commodity": "lox", "delta_tonnes": 1}, 500.0)
+
+
+def test_gate_log_failure_keeps_the_verdict(gov, monkeypatch):
+    def broken(*a, **k):
+        raise RuntimeError("database is locked")
+    monkeypatch.setattr(gov, "_x", broken)
+    assert gov.check_action(dict(LAUNCH, weather_override=True), caller="dispatcher", cash=3e6)[:2] == ("deny", "no_weather_override")
