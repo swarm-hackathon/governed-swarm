@@ -29,6 +29,8 @@ from swarm.state import RUNS
 from swarm.supervisor import BUDGET_USD, CASH_RESERVE, SCOPE
 
 MODEL = "claude-fable-5-2"
+# The Durable "Hackathon" project allow-list has claude-fable-5-1 but not 5-2 (console, Models and prices).
+DURABLE_MODEL = os.environ.get("DURABLE_MODEL", "claude-fable-5-1")
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 DECISIONS = {"failure": ("retry", "wait", "stop"), "next_mission": ("build", "hold")}
 SAFE = {"failure": "stop", "next_mission": "hold"}
@@ -120,7 +122,7 @@ def _call(path, client_kw, user):
     """One model call. Returns (text, meta). Raises on any failure, including a refusal."""
     import anthropic
     client = anthropic.Anthropic(timeout=90, max_retries=1, **client_kw)
-    kw = dict(model=MODEL, max_tokens=16000, system=_system(),
+    kw = dict(model=DURABLE_MODEL if path == "durable" else MODEL, max_tokens=16000, system=_system(),
               output_config={"effort": os.environ.get("STRATEGIST_EFFORT", "medium")},
               messages=[{"role": "user", "content": user}])
     if path == "anthropic":  # direct calls get a server-side fallback model if Fable declines
