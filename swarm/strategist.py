@@ -181,6 +181,12 @@ def parse(text, kind):
 def advise(context, call=_call):
     """context: {"kind": "failure" | "next_mission", ...anything JSON-serialisable}. Never raises."""
     _env()
+    if os.environ.get("STRATEGIST_HARNESS") == "langgraph":  # open-source durable harness (swarm/harness.py)
+        try:
+            from swarm import harness
+            return harness.advise(context, call=call)
+        except Exception as e:  # LangGraph missing or broken: fall through to the plain path below
+            context = dict(context or {}, harness_error="%s: %s" % (type(e).__name__, str(e)[:120]))
     context = dict(context or {})
     kind = context.get("kind") if context.get("kind") in DECISIONS else "failure"
     context["kind"] = kind
