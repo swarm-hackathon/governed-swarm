@@ -78,6 +78,23 @@ def main():
               % (name, s["clearing_price_usd"], s["unit_label"], 100 * s["saturation_ratio"],
                  s["tick_world_supply"], s["demand_capacity"]))
 
+    # --- Can we get the scarce inputs at all? Earth spot refused refined_rare and zero_g_semiconductors at
+    # tick 2850 ("does not sell raw planetary ores or space exports ... mine/fabricate off-Earth or buy
+    # from players via post_market_order"), so the only sources are player sell orders or our own mining.
+    book = get("/v1/market/orderbook", e).get("orders", [])
+    print("\nSCARCE INPUTS (Earth spot refused refined_rare, zero_g_semiconductors and rare_earths at ticks "
+          "2850 and 2863; it does sell silicon):")
+    for com in ("refined_rare", "zero_g_semiconductors", "rare_earths"):
+        sells = sorted((o["limit_price"], o["remaining_qty"], o["node_id"]) for o in book
+                       if o["commodity"] == com and o["side"] == "sell")
+        buys = sorted(((o["limit_price"], o["remaining_qty"], o["node_id"]) for o in book
+                       if o["commodity"] == com and o["side"] == "buy"), reverse=True)
+        print("  %-22s sell orders: %s | best bid: %s"
+              % (com, ", ".join("%.1f t at $%s (%s)" % (q, f"{p:,.0f}", n) for p, q, n in sells[:3]) or "NONE",
+                 "%.1f t at $%s (%s)" % (buys[0][1], f"{buys[0][0]:,.0f}", buys[0][2]) if buys else "none"))
+    print("  Every row below is BLOCKED until one of these has a source. Assets appraise at about 0.8 x import "
+          "cost (0.88 x when active off-Earth) but cost 1.55 x to build here, so spending without revenue lowers NEV.")
+
     # --- Shipyard route. Satellites cannot be bought on Earth (receipt at tick 2524), so every route is:
     # fly a yard kit plus fabrication inputs to orbit, deploy the yard, fabricate the satellite there.
     port = who["home_spaceport_id"]
@@ -131,13 +148,12 @@ def main():
     fits = [r for r in rows if r[0].startswith("yard +") and r[3] <= spendable and r[1] <= 2]
     best = max(fits, key=lambda r: r[4][2]) if fits else None
     if best:
-        print("\nRecommended first route: %s (%d flights, $%s; cash above the floor is $%s)."
+        print("\nIf the inputs become available, first route: %s (%d flights, $%s; cash above the floor is $%s)."
               % (best[0], best[1], f"{best[3]:,.0f}", f"{spendable:,.0f}"))
     rate = credit["credit_interest_per_tick"]
     print("Credit: line $%s at %.3f%% per tick, so $500k held for 600 ticks costs about $%s."
           % (f"{credit['max_credit_line']:,.0f}", 100 * rate, f"{500_000 * rate * 600:,.0f}"))
-    print("Unverified: that refined_rare and zero_g_semiconductors can be bought at Earth spot and flown up; "
-          "that parts and avionics are needed in orbit too (assumed yes); fabrication time.")
+    print("Unverified: that parts and avionics are needed in orbit too (assumed yes); fabrication time.")
 
 
 if __name__ == "__main__":
