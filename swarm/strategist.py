@@ -46,6 +46,17 @@ The request has a "kind":
   hold. Build only if the payback in ticks is shorter than the ticks left in the match and cash stays
   above the reserve after the estimated cost. Use the economics table when it is given.
 
+Standing rules for "build" (also enforced in code where noted):
+- Pick the destination by debris: wear follows the debris tonnes at the node (catalog orbital_debris_t). The
+  supervisor blocks launches to nodes above the debris limit; if the econ table's best node is blocked, say hold.
+- Prove before scaling: no new build or launch while any station we have is faulted, hot or below 95% health
+  (enforced). A first station should run about 50 ticks healthy before a second goes to the same node.
+- Every flight to a node with stations should carry repair stock: repair_assembly uses co-located
+  structural_parts (docs). Unconfirmed: it may also need a fabricator or shipyard_core there, and avionics below 65%.
+- Build only if payback is under about 0.6 x the ticks left; no launches after the launch cutoff tick (enforced).
+- Insure a kit only when the chance of losing it exceeds about 18% (premium 8%, payout 45%).
+- For a new station's first tick, a duty cycle near 0.5 avoids a thermal spike; raise it once the bus is stable.
+
 Never propose a weather override or spending below the cash reserve. Proposals are optional and each
 is one sim action for one agent. Agents, the action kinds they may use, and their budgets per run:
 {scopes}

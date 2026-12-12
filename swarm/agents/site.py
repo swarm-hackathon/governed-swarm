@@ -24,9 +24,10 @@ POWER_SAT = {"name": "power_sat_mk1", "frame": "frame_orbital",
 # propellant for a transfer out of the LEO debris belt. Candidate only; not built or flown.
 POWER_SAT_LITE = {"name": "power_sat_lite", "frame": "frame_orbital",
                   "modules": ["solar_power_transmitter", "radiator"]}
-# The sim refuses to build anything with a transmitter or compute cluster on Earth (receipt, tick 2524:
-# "requires Vacuum Orbital Shipyard ... use_local_fabrication=true at an orbital node with a deployed
-# shipyard_core and required off-Earth BOM"). So satellites are fabricated in orbit from cargo.
+# The sim refused power_sat_mk1 on Earth (receipt, tick 2524: "requires Vacuum Orbital Shipyard ...
+# use_local_fabrication=true ..."). The reason is the blueprint's vacuum_only flag, not the module type:
+# power_sat_mk1 (two transmitters) is vacuum_only, while PowerSat-1T and beam_station_mk1 (one transmitter or
+# beamer) are not and build on Earth (runs/telem_full.json). Designs above the size limits need the orbital route.
 # Three and five transmitters share one frame and one radiator: 207 / 343 kW heat vs 294 / 366 kW rejected.
 POWER_SAT_3 = {"name": "power_sat_3", "frame": "frame_orbital",
                "modules": ["solar_power_transmitter"] * 3 + ["radiator"]}
