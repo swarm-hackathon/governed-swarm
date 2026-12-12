@@ -26,6 +26,10 @@ from groundseg.astro.planner import TransferPlanner  # noqa: E402
 
 PRICE = float(os.environ.get("NAV_PRICE_USD", "250"))
 FREE_TRIAL = 3  # free solutions per unknown caller, so buyers can check it works
+# Sanity limits: never sell a number we would not fly. Earth-Moon system transfers above this are solver
+# artefacts (e.g. lunar_gateway's catalog orbit sits inside LEO); interplanetary gets a higher cap.
+CISLUNAR_MAX_MS = 12000.0
+DEEP_MAX_MS = 25000.0
 PITCH = {
     "service": "Durable Dudes Nav",
     "operator": {"company": "Durable Dudes", "company_id": "co-36982"},
@@ -65,16 +69,24 @@ def keys():
 def transfer(body):
     cat = catalog()
     tick = int(body.get("tick") or cat.get("tick") or 0)
-    window = max(0, min(200, int(body.get("window_ticks", 24))))
-    best = TransferPlanner(Ephemeris(cat)).best(body["src"], body["dst"], tick, depart_window_ticks=window,
-                                                depart_step=max(1, window // 24), n_tof=120)
+    window = max(0, min(200, int(body.get("window_ticks", 48))))
+    pl = TransferPlanner(Ephemeris(cat))
+    best = pl.best(body["src"], body["dst"], tick, depart_window_ticks=window,
+                   depart_step=max(1, window // 48), n_tof=120)
     if best is None:
         return {"ok": False, "error": "no transfer found"}
+    cislunar = all(pl.primary(n) in ("earth", "moon") for n in (body["src"], body["dst"]))
+    cap = CISLUNAR_MAX_MS if cislunar else DEEP_MAX_MS
+    if best.dv_total_ms > cap or best.tof_hours < 1.0:
+        return {"ok": False, "error": "no physically sane transfer found (best %.0f m/s exceeds the %.0f m/s "
+                "sanity limit); not quoting, no charge" % (best.dv_total_ms, cap), "charged": False}
     return {"ok": True, "src": body["src"], "dst": body["dst"], "depart_tick": best.depart_tick,
             "tof_hours": round(best.tof_hours, 3), "dv_total_ms": round(best.dv_total_ms),
             "dv_depart_ms": round(best.dv_depart_ms), "dv_arrive_ms": round(best.dv_arrive_ms),
             "arrive_tick": round(best.arrive_tick, 1), "notes": list(best.notes),
-            "use": {"kind": "launch_transit", "destination_node": body["dst"], "tof_hours": round(best.tof_hours, 3)}}
+            "use": {"kind": "launch_transit", "destination_node": body["dst"], "tof_hours": round(best.tof_hours, 3)},
+            "server_verified": False,
+            "caveat": "Patched-conic Lambert on catalog J2000 elements; the server recomputes burns at your tick."}
 
 
 def azimuth(body):
