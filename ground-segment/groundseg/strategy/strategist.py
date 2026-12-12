@@ -1,8 +1,7 @@
 """Strategy layer: Claude proposes plans between phases. It never sends anything.
 
   * runs on demand (`groundseg strategize`), never inside the 1 s control loop
-  * every model call goes through one client; when DURABLE_API_URL and DURABLE_API_KEY are set that
-    client points at the Durable API, otherwise the Anthropic SDK uses its normal credentials
+  * every model call goes through one Anthropic client with its normal credentials
   * output is a list of role-tagged proposals, validated against the action schema and the role scopes,
     then stored as plans with status `proposed`; the manager approves them (`groundseg approve`) and
     only the single writer (the daemon) dispatches them, through the governor
@@ -56,9 +55,6 @@ Action reference:
 
 
 def _client(cfg: Config) -> tuple[anthropic.Anthropic, bool]:
-    key = os.environ.get("DURABLE_API_KEY")
-    if cfg.durable_api_url and key:
-        return anthropic.Anthropic(base_url=cfg.durable_api_url, api_key=key), True
     return anthropic.Anthropic(), False
 
 

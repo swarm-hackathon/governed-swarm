@@ -129,16 +129,15 @@ def test_swarm_caps_and_propose_only(gov):
     sw.close(a, {"ok": True}, by="dispatcher")
 
 
-def test_llm_backend_default_and_durable_behind_flag(monkeypatch):
+def test_llm_backend_default_and_no_durable(monkeypatch):
     for k in ("LLM_BACKEND", "AZURE_FOUNDRY_RESOURCE", "AZURE_FOUNDRY_API_KEY"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     monkeypatch.setenv("DURABLE_API_URL", "https://example.invalid")
     monkeypatch.setenv("DURABLE_API_KEY", "x")
-    monkeypatch.setenv("DURABLE_PROJECT", "p")
-    assert [p for p, _ in llm.paths(lambda *a: {})] == ["anthropic"]          # Durable set but off by default
-    monkeypatch.setenv("LLM_BACKEND", "durable")
-    assert [p for p, _ in llm.paths(lambda *a: {})] == ["durable", "anthropic"]
+    assert [p for p, _ in llm.paths()] == ["anthropic"]
+    monkeypatch.setenv("LLM_BACKEND", "durable")                              # no longer a backend
+    assert [p for p, _ in llm.paths()] == ["anthropic"]
 
 
 def test_model_failure_retries_then_safe_fallback_and_traces(monkeypatch, tmp_path):

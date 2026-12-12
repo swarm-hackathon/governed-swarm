@@ -93,7 +93,7 @@ def test_failed_phase_retries_with_new_key_and_keeps_earlier_checkpoint(runs, mo
     assert sim.sent[2].startswith("SOL-m2-buy_more") and sim.sent[2].endswith("-1") and sim.sent[1].endswith("-0")
 
 
-def test_strategist_runs_without_durable_and_falls_back_safely(runs, monkeypatch):
+def test_strategist_ignores_durable_vars_and_falls_back_safely(runs, monkeypatch):
     for k in ("DURABLE_API_URL", "DURABLE_API_KEY", "DURABLE_PROJECT", "ANTHROPIC_API_KEY",
               "ANTHROPIC_AUTH_TOKEN", "STRATEGIST_HARNESS", "LLM_BACKEND"):
         monkeypatch.delenv(k, raising=False)
@@ -101,7 +101,7 @@ def test_strategist_runs_without_durable_and_falls_back_safely(runs, monkeypatch
     monkeypatch.setenv("DURABLE_API_URL", "https://example.invalid")
     monkeypatch.setenv("DURABLE_API_KEY", "dik_test")
     monkeypatch.setenv("DURABLE_PROJECT", "prj_test")
-    assert [p for p, _ in strategist._paths()] == []           # Durable is off unless LLM_BACKEND=durable
+    assert [p for p, _ in strategist._paths()] == []           # Durable vars are ignored: there is no Durable path
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
     assert [p for p, _ in strategist._paths()] == ["anthropic"]
     calls = []
