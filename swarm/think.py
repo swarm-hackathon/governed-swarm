@@ -39,9 +39,15 @@ OBLIGATIONS = ("commodity_delivery", "haulage", "power_sla", "survey_data_transf
 QUESTION = """Periodic review (not a failure, not the end of a mission). Look at everything below and decide:
 "build" = there are concrete moves worth making now (put them in proposals), or "hold" = do nothing this cycle.
 Score is NEV at match end; debt and hardware that does not earn lower it, cash held does not.
-Known facts: every power or compute satellite needs refined_rare and zero_g_semiconductors; Earth spot refuses
-both and rare_earths (silicon is fine). No player sells them yet. Our rocket can lift about 13.5 t to
-leo_freeflyer, not to GEO. Consider: buy orders for scarce inputs at a price that still pays back, selling into
+Known facts: Earth builds any blueprint the server does not flag vacuum_only. Our own blueprints show one
+solar_power_transmitter is Earth-buildable (PowerSat-1T, beam_station_mk1: vacuum_only false) and two are not
+(power_sat_mk1: true); the flag tracks panel area and size, not module type. Earth spot refuses refined_rare,
+zero_g_semiconductors and rare_earths (silicon is fine). Our rocket lifts about 13.5 t to leo_freeflyer, not to GEO.
+Wear follows debris tonnes at the node (catalog nodes[].orbital_debris_t); the supervisor blocks launches above
+DEBRIS_MAX_T and new builds while any station we have is faulted, hot or below 95% health.
+repair_assembly uses co-located structural_parts (docs); unconfirmed on our server: it may also need a
+fabricator or shipyard_core at the node, and avionics below 65% health. Insurance (+8% premium, 45% payout, catalog economy) pays only if the
+loss chance is above 0.08/0.45, about 18%. No new launch when payback exceeds about 0.6 x the ticks left. Consider: buy orders for scarce inputs at a price that still pays back, selling into
 rival bids, RFPs we could win, P2P listings (refining, commodity supply, rideshare), or anything Earth-buildable
 that earns. Every proposal must be a complete sim action with every required field, for example
 {"kind":"post_market_order","node_id":"leo_freeflyer","commodity":"refined_rare","side":"buy",
@@ -106,7 +112,8 @@ def accept_paying_contracts(api, state, sup, live):
         kind = str((c.get("terms") or {}).get("kind", "")).lower() if isinstance(c.get("terms"), dict) else ""
         prog = str((c.get("terms") or {}).get("program_id") or (c.get("terms") or {}).get("blueprint_id") or "").lower() \
             if isinstance(c.get("terms"), dict) else ""
-        floor = max([0.9 * price for desc, price in asks if prog and prog in desc], default=0.0)
+        # cheapest listing naming the program sets the floor (a bundle that includes it may cost more)
+        floor = min([0.9 * price for desc, price in asks if prog and prog in desc], default=0.0)
         ok = (proposer and proposer != OUR_ID and pay > 0 and pay >= floor and kind not in OBLIGATIONS
               and any(k in terms for k in SAFE_TERMS))
         action = {"kind": "accept_p2p_contract", "contract_id": cid}
