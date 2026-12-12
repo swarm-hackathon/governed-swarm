@@ -93,7 +93,8 @@ class Planner:
             site_ready = bool(self.state.get("done:%s:%s:site_software" % (match, MISSION))) or not self.live
             vehicle_ready = bool(self.state.get("done:%s:%s:protect_rocket" % (match, MISSION))) or not self.live
             for action, cost in proposals:
-                if not self.sup.check(agent, action, cost, lim, site_ready=site_ready, vehicle_ready=vehicle_ready):
+                if not self.sup.check(agent, action, cost, lim, site_ready=site_ready, vehicle_ready=vehicle_ready,
+                                      count=self.live):
                     return self.on_failure(name, "supervisor blocked " + action["kind"])
             actions = [a for a, _ in proposals]
             if not self.live:
