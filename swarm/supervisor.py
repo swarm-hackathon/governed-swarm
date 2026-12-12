@@ -1,4 +1,5 @@
 """Scope and budget check for every proposed action. Allow or block, and always leave a receipt."""
+import os
 from swarm import receipts
 from swarm.localgov import Governance
 
@@ -12,10 +13,14 @@ SCOPE = {
     "intel": {"send_comms", "propose_p2p_contract"},
     "site": {"upload_site_autonomy", "bind_site_autonomy", "register_blueprint", "build_assembly",
              "deploy_kit", "set_policy", "test_autonomy"},
+    # Fleet keeper: keeps what is already in orbit alive. $0: repairs use parts already at the node.
+    "keeper": {"bind_site_autonomy", "set_policy", "repair_assembly", "scrap_assembly"},
 }
-BUDGET_USD = {"market": 0, "intel": 1_000, "flight": 20_000, "industry": 500_000, "site": 400_000}  # per process run; tune, do not delete
+BUDGET_USD = {"keeper": 0, "market": 0, "intel": 1_000, "flight": 20_000, "industry": 500_000, "site": 400_000}  # per process run; tune, do not delete
 CASH_RESERVE = 1_000_000
 TEST_FEE = 2_000
+# Past this tick a new launch cannot repay its rocket and fuel before the match ends (about tick 10,080).
+LAUNCH_CUTOFF_TICK = int(os.environ.get("LAUNCH_CUTOFF_TICK", "9400"))
 
 
 def _gov_path(state):
@@ -36,9 +41,11 @@ class Supervisor:
         except Exception:  # no gate db: the supervisor's own checks still run
             self.gov = None
 
-    def check(self, agent, action, est_cost=0.0, azimuth_limits=None, site_ready=None, vehicle_ready=None):
+    def check(self, agent, action, est_cost=0.0, azimuth_limits=None, site_ready=None, vehicle_ready=None,
+              scrap_reason=None):
         """site_ready: True once onboard site software is uploaded for the payload, False if not, None if unknown.
-        vehicle_ready: True once site autonomy (FDIR) is bound to the launching rocket itself, on the pad."""
+        vehicle_ready: True once site autonomy (FDIR) is bound to the launching rocket itself, on the pad.
+        scrap_reason: the keeper's evidence that an assembly is a wreck or a worn spent stage."""
         kind = action["kind"]
         cash = self.state.pulse.get("cash")
         rule, ok = "in_scope_and_budget", True
@@ -61,6 +68,11 @@ class Supervisor:
         elif kind == "launch_transit" and vehicle_ready is not True:
             # Lifters 1 and 3 overheated in orbit (ticks 609, 4440): FDIR bound after arrival is too late.
             rule, ok = "launch_without_vehicle_fdir", False
+        elif kind == "launch_transit" and (self.state.pulse.get("tick") or 0) > LAUNCH_CUTOFF_TICK:
+            rule, ok = "too_late_to_repay", False
+        elif kind == "scrap_assembly" and not scrap_reason:
+            # Scrapping is irreversible: only the keeper's own wreck/spent-stage test may ask for it.
+            rule, ok = "scrap_needs_keeper_reason", False
         elif kind == "spot_trade" and abs(action["delta_tonnes"]) > 500:
             rule, ok = "trade_size_cap", False
         # Local action gate (swarm/localgov.py): hard rules from rules.yaml, right before anything is sent.

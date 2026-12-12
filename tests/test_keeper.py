@@ -1,0 +1,68 @@
+"""Fleet keeper decisions and the supervisor rules that guard them. Offline, no sim calls."""
+from swarm import keeper
+from swarm.supervisor import Supervisor
+
+
+class _State:
+    def __init__(self, tick=5000, cash=3_000_000):
+        self.pulse = {"cash": cash, "tick": tick}
+
+
+def _asm(aid, label, health, node="leo_freeflyer", transit=False):
+    return {"assembly_id": aid, "label": label, "health": health, "node_id": node, "in_transit": transit}
+
+
+def _kinds(todo):
+    return [(a["kind"], a["assembly_id"]) for a, _, _ in todo]
+
+
+def test_wreck_is_scrapped_with_a_reason():
+    todo = keeper.plan([_asm("asm-1", "beam-station-1", 0.02)], 5000, "fdir_x", {})
+    assert _kinds(todo) == [("scrap_assembly", "asm-1")]
+    assert todo[0][2]  # scrap evidence for the supervisor
+
+
+def test_worn_spent_rocket_is_scrapped_healthy_one_is_kept_and_bound():
+    todo = keeper.plan([_asm("asm-2", "lifter-4", 0.4), _asm("asm-3", "lifter-5", 0.95)], 5000, "fdir_x", {})
+    assert ("scrap_assembly", "asm-2") in _kinds(todo)
+    assert ("bind_site_autonomy", "asm-3") in _kinds(todo)
+    assert ("set_policy", "asm-3") not in _kinds(todo)  # rockets are not switched on as stations
+
+
+def test_station_gets_bound_enabled_and_repaired_once_per_window():
+    memo = {}
+    todo = keeper.plan([_asm("asm-4", "powersat-1", 0.8)], 5000, "fdir_x", memo)
+    assert _kinds(todo) == [("bind_site_autonomy", "asm-4"), ("set_policy", "asm-4"), ("repair_assembly", "asm-4")]
+    memo.update({"bound:asm-4": "fdir_x", "repair:asm-4": 5000})
+    assert keeper.plan([_asm("asm-4", "powersat-1", 0.8)], 5010, "fdir_x", memo) == []
+    assert _kinds(keeper.plan([_asm("asm-4", "powersat-1", 0.8)], 5031, "fdir_x", memo)) == [("repair_assembly", "asm-4")]
+
+
+def test_earth_and_in_transit_assemblies_are_left_alone():
+    todo = keeper.plan([_asm("asm-5", "lifter-6", 0.01, node="earth_pacific_sea_beta"),
+                        _asm("asm-6", "powersat-2", 0.01, transit=True)], 5000, "fdir_x", {})
+    assert todo == []
+
+
+def test_supervisor_blocks_scrap_without_keeper_evidence(monkeypatch):
+    monkeypatch.setattr("swarm.supervisor.receipts.write", lambda *a, **k: None)
+    sup = Supervisor(_State())
+    act = {"kind": "scrap_assembly", "assembly_id": "asm-1"}
+    assert not sup.check("keeper", act, 0.0)
+    assert sup.check("keeper", act, 0.0, scrap_reason="wreck at 2% health")
+    assert not sup.check("site", act, 0.0, scrap_reason="wreck")  # only the keeper may scrap
+
+
+def test_supervisor_blocks_late_launch(monkeypatch):
+    monkeypatch.setattr("swarm.supervisor.receipts.write", lambda *a, **k: None)
+    launch = {"kind": "launch_transit", "assembly_id": "lifter-4", "destination_node": "leo_freeflyer",
+              "launch_azimuth_deg": 61.5, "kits": ["powersat-1"]}
+    assert Supervisor(_State(tick=5000)).check("flight", launch, 0.0, (0.0, 180.0), site_ready=True, vehicle_ready=True)
+    assert not Supervisor(_State(tick=9500)).check("flight", launch, 0.0, (0.0, 180.0), site_ready=True, vehicle_ready=True)
+
+
+def test_wear_rate_uses_the_median_drop():
+    memo = {}
+    keeper.wear_per_tick([_asm("a", "s1", 1.0), _asm("b", "s2", 1.0), _asm("c", "s3", 1.0)], 100, memo)
+    w = keeper.wear_per_tick([_asm("a", "s1", 0.99), _asm("b", "s2", 0.95), _asm("c", "s3", 0.5)], 110, memo)
+    assert abs(w - 0.005) < 1e-9

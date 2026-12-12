@@ -49,6 +49,17 @@ CASES = [
      lambda c: c.get("extract_target") == "rare_earths" and c.get("recipe") == "refine_rare_earths"),
     ("rig, glazed auger", {"dep_rare_earths": 0.03, "auger_glaze_mm": 1.2},
      lambda c: c.get("bakeout_kw", 0) > 0 and c.get("drill_rpm", 0) < 0),
+    ("Loop-A slow leak, 140 kPa", {"loop_a_kpa": 140.0, "loop_b_kpa": 160.0}, lambda c: c["coolant_loop"] == 2),
+    ("Loop-B leaking", {"loop_a_kpa": 250.0, "loop_b_kpa": 120.0}, lambda c: c["coolant_loop"] == 1),
+    ("both loops low", {"loop_a_kpa": 120.0, "loop_b_kpa": 125.0}, lambda c: c["coolant_loop"] == "dual"),
+    ("heat over radiators", {"bus_temp_k": 310.0, "heat_gen_kw": 200.0, "heat_reject_kw": 150.0},
+     lambda c: abs(c["duty_cycle"] - 0.75) < 1e-6),
+    ("warm bus 334 K taper", {"bus_temp_k": 334.0}, lambda c: c["duty_cycle"] <= 0.5),
+    ("hot spent stage venting", {"bus_temp_k": 350.0, "lox_ullage_kpa": 280.0, "fuel_lox_t": 3.0},
+     lambda c: c.get("vent", {}).get("lox") == 3.0),
+    ("cool tanks never vent", {"lox_ullage_kpa": 280.0, "fuel_lox_t": 3.0}, lambda c: "vent" not in c),
+    ("flare scrubs memory", {"flare_active": True}, lambda c: c["edac_scrub"]),
+    ("repair power", {"health": 0.8, "repair_parts_needed_t": 0.5}, lambda c: c.get("repair_kw") == 12.0),
     ("missing telemetry keys", None, lambda c: c["enabled"]),
 ]
 

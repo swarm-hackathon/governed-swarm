@@ -15,7 +15,7 @@ def refuel(asm=ASM):
 
 
 ROCKET_BP = "bp_starter_lifter_mk1"
-ROCKET_LABEL = "lifter-2"
+ROCKET_LABEL = __import__("os").environ.get("SWARM_ROCKET", "lifter-2")  # new label per flight: labels are ids
 
 
 def build_rocket(spaceport_id, import_cost, manufacturing_mult):

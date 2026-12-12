@@ -56,6 +56,13 @@ class Sim:
     def catalog(self): return self._call("GET", "/v1/catalog", retry=True)
     def leaderboard(self): return self._call("GET", "/v1/leaderboard", retry=True)
 
+    def latest_pulse(self, lookback=60):
+        """Newest telemetry_pulse still in the server's short stream buffer ($0, unlike /company/telemetry)."""
+        head = int(self.whoami().get("stream_latest_seq") or 0)
+        page = self._call("GET", "/v1/company/stream?after_seq=%d&limit=1000" % max(0, head - lookback), retry=True)
+        pulses = [p for p in page.get("packets", []) if p.get("kind") == "telemetry_pulse"]
+        return pulses[-1]["data"] if pulses else None
+
     def submit(self, actions, key):
         return self._call("POST", "/v1/company/actions",
                           {"actions": actions, "idempotency_key": key}, retry=True)

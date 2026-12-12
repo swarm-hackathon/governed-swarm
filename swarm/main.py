@@ -46,6 +46,9 @@ def qualify(api, state):
 
 
 async def run(api, state, live):
+    if live:
+        from swarm import writer_lock
+        writer_lock.acquire("swarm.main run --live")
     stream = asyncio.create_task(api.ingest())
     await asyncio.sleep(3)
     await Planner(api, state, Supervisor(state), live).run()
