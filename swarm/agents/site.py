@@ -44,14 +44,17 @@ REFINERY_YARD = {"name": "yard_refinery", "frame": "frame_orbital",
 # Mining rig: the only source of rare earths (Earth refused ore and refined metal at ticks 2850 and 2863,
 # and no player sells either). 12.6 t, all 6 slots of the mobile frame.
 # Power: 240 kW arrays at full sun vs about 130 kW with drill and refinery both running.
-# Where it can live (catalog sampled every 2 ticks, ticks 3648-3678, plus tick 3327; lunar cycle 82 ticks):
-#   shackleton_rim  210 K, lit about 55 of 82 ticks at no more than 0.49 sun, then dark about 27. NOT HERE:
-#                   one 850 kWh battery holds a heater for about 10 ticks, then the bus falls below the
-#                   218 K freeze limit. It would need three batteries and the 12-slot static frame (18.4 t).
-#   malapert_ridge  220 K (2 K above freezing), dark about 32 ticks, sun up to 0.39 when lit.
-#   highland_basin  240 K, sun up to 0.97. Above the freeze limit even with a flat battery: first choice.
-#   mare_tranquillitatis 250 K, moon (equatorial) 240 K: also safe from freezing.
-# Assumes the catalog ambient temperature also holds at night (it did not change across the samples).
+# Where it can live (free catalog sampled every 2 ticks over ticks 3648-3740, more than one 82-tick cycle):
+#   site                  ambient  lit share  longest dark  peak sun
+#   shackleton_rim         210 K    about 2/3   27 ticks      0.98   NOT HERE with one battery: 850 kWh holds a
+#                                                                    heater about 10 ticks, then the bus falls
+#                                                                    below the 218 K freeze limit.
+#   malapert_ridge         220 K    about 3/5   25+ ticks     0.98   2 K above freezing.
+#   highland_basin         240 K    about 1/2   42 ticks      0.97   first choice: cannot freeze, flat battery or not.
+#   mare_tranquillitatis   250 K    about 2/5   36+ ticks     0.98   cannot freeze.
+#   moon (equatorial)      240 K    about 2/5   41 ticks      0.98   cannot freeze.
+# The rim has more sunlight; the choice of highland_basin is about not freezing, and it costs roughly a
+# quarter of the rim's working time. Assumes the catalog ambient also holds at night (constant in the samples).
 MINING_RIG = {"name": "rare_rig_mk2", "frame": "frame_mobile",
               "modules": ["extractor", "processor", "solar_array", "solar_array", "radiator", "battery_bank"]}
 RIG_LABEL = "rare-rig-1"
