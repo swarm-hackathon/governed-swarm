@@ -3,12 +3,12 @@ from swarm import receipts
 
 SCOPE = {
     "flight": {"upload_flight_software", "bind_flight_software", "launch_transit", "test_flight"},
-    "industry": {"spot_trade", "refuel_assembly", "post_market_order", "cancel_market_order"},
+    "industry": {"spot_trade", "refuel_assembly", "post_market_order", "cancel_market_order", "build_assembly"},
     "navigation": set(),
     "site": {"upload_site_autonomy", "bind_site_autonomy", "register_blueprint", "build_assembly",
              "deploy_kit", "set_policy", "test_autonomy"},
 }
-BUDGET_USD = {"flight": 20_000, "industry": 250_000, "site": 400_000}  # per process run; tune, do not delete
+BUDGET_USD = {"flight": 20_000, "industry": 500_000, "site": 400_000}  # per process run; tune, do not delete
 CASH_RESERVE = 1_000_000
 TEST_FEE = 2_000
 

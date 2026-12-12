@@ -10,5 +10,15 @@ def buy_fuel(spot, port_mult):
              spot[c] * t * port_mult * 1.07 * 1.15) for c, t in BUY.items()]
 
 
-def refuel():
-    return [(dict({"kind": "refuel_assembly", "assembly_id": ASM}, **LOAD), 0.0)]
+def refuel(asm=ASM):
+    return [(dict({"kind": "refuel_assembly", "assembly_id": asm}, **LOAD), 0.0)]
+
+
+ROCKET_BP = "bp_starter_lifter_mk1"
+ROCKET_LABEL = "lifter-2"
+
+
+def build_rocket(spaceport_id, import_cost, manufacturing_mult):
+    """Replacement Starter Lifter. Cost is the upper estimate: import cost x 1.25 markup x spaceport."""
+    return [({"kind": "build_assembly", "blueprint_id": ROCKET_BP, "node_id": spaceport_id,
+              "label": ROCKET_LABEL}, import_cost * 1.25 * manufacturing_mult)]

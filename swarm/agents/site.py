@@ -67,9 +67,12 @@ def build_kit(spaceport_id, est_cost):
               "packed": True, "label": KIT_LABEL}, est_cost)]
 
 
-def deploy_and_bind(assembly_label=KIT_LABEL):
-    """After arrival: unpack the kit, bind FDIR, then switch it on. Order matters."""
+def deploy():
+    return [({"kind": "deploy_kit", "kit_id": KIT_LABEL, "label": KIT_LABEL}, 0.0)]
+
+
+def bind_and_enable(assembly_id):
+    """Bind FDIR before switching the asset on. Order matters."""
     name, _ = program()
-    return [({"kind": "deploy_kit", "kit_id": KIT_LABEL, "label": assembly_label}, 0.0),
-            ({"kind": "bind_site_autonomy", "assembly_id": assembly_label, "program_id": name}, 0.0),
-            ({"kind": "set_policy", "assembly_id": assembly_label, "enabled": True, "duty_cycle": 1.0}, 0.0)]
+    return [({"kind": "bind_site_autonomy", "assembly_id": assembly_id, "program_id": name}, 0.0),
+            ({"kind": "set_policy", "assembly_id": assembly_id, "enabled": True, "duty_cycle": 1.0}, 0.0)]
