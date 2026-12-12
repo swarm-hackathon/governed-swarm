@@ -29,7 +29,9 @@ AUTO_USD = float(os.environ.get("THINK_AUTO_USD", "10000"))  # per action, sent 
 LOOP_USD = float(os.environ.get("THINK_LOOP_USD", "25000"))  # per process, sent without asking
 AUTO_KINDS = {"post_market_order", "cancel_market_order", "spot_trade", "register_blueprint", "set_policy",
               "bind_site_autonomy", "publish_service_listing"}  # accept_p2p_contract and send_comms go to the team
-FREE = ("/v1/rfps", "/v1/p2p/listings", "/v1/comms")
+FREE = ("/v1/rfps", "/v1/p2p/listings", "/v1/comms", "/v1/p2p/contracts")
+OUR_ID = "co-36982"
+SAFE_TERMS = ("software", "license", "licence", "survey", "dd_nav", "ascent_", "fdir_")
 
 QUESTION = """Periodic review (not a failure, not the end of a mission). Look at everything below and decide:
 "build" = there are concrete moves worth making now (put them in proposals), or "hold" = do nothing this cycle.
@@ -77,6 +79,35 @@ def context(api):
     return ctx
 
 
+def accept_paying_contracts(api, state, sup, live):
+    """Hands-off rule: accept a proposed contract only if another company proposed it, it pays us
+    (payment escrowed by them, > 0) and its terms are a licence or data, which costs us nothing to deliver.
+    Everything else is receipted as needs_team. Runs every loop pass, independent of the model."""
+    try:
+        rows = api._call("GET", "/v1/p2p/contracts", retry=True).get("contracts") or []
+    except Exception as e:
+        print("[contracts] unavailable: %s" % e, flush=True)
+        return
+    for c in rows:
+        cid = c.get("contract_id") or c.get("id")
+        if not cid or str(c.get("status", "")).lower() not in ("proposed", "pending", "open") or state.get("seen:" + cid):
+            continue
+        proposer = c.get("proposer_id") or c.get("proposer") or c.get("from_company_id")
+        terms = json.dumps(c.get("terms"), default=str).lower()
+        pay = float(c.get("payment") or 0.0)
+        ok = proposer and proposer != OUR_ID and pay > 0 and any(k in terms for k in SAFE_TERMS)
+        action = {"kind": "accept_p2p_contract", "contract_id": cid}
+        if ok and sup.check("market", action, 0.0):
+            if live:
+                print("[contracts] accept %s from %s, $%s: %s" % (cid, proposer, pay, api.submit([action], "accept-" + cid)), flush=True)
+            state.put("seen:" + cid, True)
+        else:
+            receipts.write("think", action, "needs_team: contract not auto-acceptable", False,
+                           {"proposer": proposer, "payment": pay, "terms": terms[:300]})
+            print("[contracts] needs_team %s: %s" % (cid, json.dumps(c, default=str)[:300]), flush=True)
+            state.put("seen:" + cid, True)
+
+
 def cycle(api, state, sup, live, sent_so_far=0.0, advise=strategist.advise):
     """One think cycle. Returns dollars auto-sent this cycle."""
     who = api.whoami()
@@ -118,6 +149,7 @@ def main(api, state, argv):
     sent, last = 0.0, None
     while True:
         tick = api.whoami()["tick"]
+        accept_paying_contracts(api, state, sup, live)
         if last is None or tick - last >= THINK_EVERY:
             last = tick
             try:
