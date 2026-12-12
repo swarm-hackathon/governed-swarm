@@ -2,13 +2,50 @@
 
     python -m swarm.statusd            # serves http://0.0.0.0:8080/status
 
-Reads runs/ only (the packet store and receipts.jsonl). It never calls the sim, so it can't
-spend money, hit metered endpoints, or race the single writer."""
-import json, os, sqlite3, sys, time
+Reads runs/ (the packet store and receipts.jsonl) plus two FREE, wait-free GETs for the score:
+/v1/company/whoami (NEV) and /v1/leaderboard (rank), cached for 30 s. It never posts, never
+reads metered state, and so can't spend money or race the single writer."""
+import gzip, json, os, sqlite3, ssl, sys, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from swarm.state import RUNS
 
 PORT = int(os.environ.get("STATUS_PORT", "8080"))
+
+
+_score = {"at": 0.0, "data": {}, "history": []}
+_lock = threading.Lock()
+
+
+def _get(path):
+    base, tok = os.environ.get("SPACERACE_URL", "").rstrip("/"), os.environ.get("SPACERACE_API_TOKEN", "")
+    req = urllib.request.Request(base + path, headers={"Authorization": "Bearer " + tok, "Accept-Encoding": "gzip",
+                                                       "X-Spacerace-Source": "custom"})
+    with urllib.request.urlopen(req, timeout=10, context=ssl.create_default_context()) as r:
+        raw = r.read()
+        if r.headers.get("Content-Encoding") == "gzip":
+            raw = gzip.decompress(raw)
+    return json.loads(raw)
+
+
+def score():
+    """NEV and rank from free endpoints, at most one fetch per 30 s."""
+    with _lock:
+        if time.time() - _score["at"] < 30 or not os.environ.get("SPACERACE_API_TOKEN"):
+            return dict(_score["data"], nev_history=_score["history"][-240:])
+        _score["at"] = time.time()
+        try:
+            who = _get("/v1/company/whoami")
+            d = {"company": who.get("name"), "nev_tick": who.get("tick"), "nev": who.get("net_economic_value"),
+                 "off_earth_assets_value": who.get("physical_off_earth_assets_value")}
+            rows = sorted((_get("/v1/leaderboard").get("leaderboard") or []), key=lambda r: r.get("rank") or 1e9)
+            mine = next((r for r in rows if (r.get("score") or {}).get("company_id") == who.get("company_id")), None)
+            d.update(rank=mine.get("rank") if mine else None, teams=len(rows))
+            _score["data"] = d
+            if d["nev"] is not None:
+                _score["history"].append([d["nev_tick"], round(d["nev"])])
+        except Exception as e:  # keep serving the last good score
+            _score["data"] = dict(_score["data"], score_error=type(e).__name__)
+        return dict(_score["data"], nev_history=_score["history"][-240:])
 
 
 def _db():
@@ -37,7 +74,9 @@ def _receipts(limit=20):
 
 
 def status():
-    out = {"server_time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "source": "runs/ (read-only)"}
+    out = {"server_time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+           "source": "runs/ plus free whoami/leaderboard (read-only)"}
+    out.update(score())
     con = _db()
     if con is None:
         out["stream"] = "no packet store yet (is the ingest running?)"
