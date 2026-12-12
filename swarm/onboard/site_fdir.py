@@ -13,6 +13,17 @@ def step_site(telem, mem):
         "edac_scrub": telem.get("edac_seu_count", 0) > 0,
         "auto_repair": health < 0.92 and telem.get("repair_parts_needed_t", 0.0) > 0.0,
     }
+    # 0. Coolant leak: isolate onto the healthy loop. beam-station-1 died at tick 4471 on "dual" while
+    #    Loop-A leaked 32 kPa/tick; the sim's own advice is coolant_loop=2 (Loop-B) for an A leak.
+    la, lb = telem.get("loop_a_kpa", 0.0), telem.get("loop_b_kpa", 0.0)
+    pa, pb = mem.get("loop_a_prev", la), mem.get("loop_b_prev", lb)
+    if la > 0.0 or lb > 0.0:
+        if la < pa - 5.0 or la < 0.8 * lb:
+            cmd["coolant_loop"] = 2
+        elif lb < pb - 5.0 or lb < 0.8 * la:
+            cmd["coolant_loop"] = 1
+    mem["loop_a_prev"] = la
+    mem["loop_b_prev"] = lb
     # 1. Radiation latch-up freezes actuators at full draw until power-cycled.
     if telem.get("sel_latched", False):
         cmd["avionics_power_cycle"] = True
