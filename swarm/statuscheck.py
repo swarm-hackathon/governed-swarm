@@ -41,6 +41,32 @@ def _think(n=3):
     return [l.strip() for l in f.read_text(errors="ignore").splitlines() if l.startswith("[think] tick")][-n:]
 
 
+def _swarm():
+    """Agent-swarm stats from local logs: supervisor decisions by agent, think cycles, team proposals, merged PRs."""
+    by = {}
+    f = RUNS / "receipts.jsonl"
+    for line in (f.read_text(errors="ignore").splitlines() if f.exists() else []):
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        a = by.setdefault(r.get("agent", "?"), [0, 0])
+        a[0 if r.get("allowed") else 1] += 1
+    tl = (RUNS / "think.log").read_text(errors="ignore").splitlines() if (RUNS / "think.log").exists() else []
+    cycles = [l for l in tl if l.startswith("[think] tick")]
+    holds = sum(1 for l in cycles if ": hold " in l)
+    needs = sum(1 for l in tl if "needs_team" in l)
+    accepted = sum(1 for l in tl if l.startswith("[contracts] accept"))
+    try:
+        merged = len(subprocess.run(["gh", "pr", "list", "-R", "swarm-hackathon/governed-swarm", "--state", "merged",
+                                     "--limit", "200", "--json", "number", "--jq", ".[].number"],
+                                    capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL).stdout.split())
+    except Exception:
+        merged = None
+    return {"by_agent": by, "cycles": len(cycles), "holds": holds, "needs_team": needs, "accepted": accepted,
+            "merged_prs": merged}
+
+
 def _prs():
     try:
         out = subprocess.run(["gh", "pr", "list", "-R", "swarm-hackathon/governed-swarm", "--state", "open",
@@ -67,7 +93,7 @@ def snapshot():
             "power_rev": who.get("beamed_power_revenue_usd", 0.0), "compute_rev": who.get("orbital_compute_revenue_usd", 0.0),
             "top": top, "listings": listings, "contracts": contracts, "open_rfps": open_rfps,
             "assets": _assets(), "events": _recent("event", 5), "receipts": _recent("action_receipt", 5),
-            "think": _think(), "prs": _prs()}
+            "think": _think(), "prs": _prs(), "swarm": _swarm()}
 
 
 def markdown(s):
@@ -93,6 +119,13 @@ def markdown(s):
     L += ["", "## Open RFPs"] + (["- `%s` %s, payout $%s, bids close tick %s" % (r.get("id"), r.get("kind"),
                                                                                r.get("payout"), r.get("bid_deadline_tick"))
                                   for r in s["open_rfps"]] or ["- none open"])
+    w = s["swarm"]
+    L += ["", "## Agent swarm", "",
+          "- Think loop: %d cycles (%d hold), %d proposals sent to the team, %d contracts auto-accepted" %
+          (w["cycles"], w["holds"], w["needs_team"], w["accepted"]),
+          "- PRs merged: %s; open: %d" % (w["merged_prs"], len(s["prs"])),
+          "", "| Agent | Allowed | Blocked |", "|---|---|---|"]
+    L += ["| %s | %d | %d |" % (k, v[0], v[1]) for k, v in sorted(w["by_agent"].items())]
     L += ["", "## Think loop (last decisions)"] + (["- " + x[:300] for x in s["think"]] or ["- none"])
     L += ["", "## Latest sim receipts"] + ["- %d: %s" % (t, str(r.get("summary"))[:200]) for t, r in s["receipts"]]
     L += ["", "## Latest events"] + ["- %d [%s] %s" % (t, e.get("severity"), str(e.get("message"))[:200]) for t, e in s["events"]]
@@ -100,8 +133,14 @@ def markdown(s):
     return "\n".join(L) + "\n"
 
 
+def _swarm_line(w):
+    sup = ", ".join("%s %d/%d" % (k, v[0], v[1]) for k, v in sorted(w["by_agent"].items()))
+    return ("Swarm: think %d cycles (%d hold), %d proposals to team, %d contracts auto-accepted; supervisor allow/block %s; "
+            "PRs merged %s" % (w["cycles"], w["holds"], w["needs_team"], w["accepted"], sup or "none", w["merged_prs"]))
+
+
 def short(s):
-    return ("[Lane 1 status, tick %d] NEV $%.2fM (rank %s/%s), cash $%.2fM, revenue $%s. Listings %d, contracts %d, open RFPs %d, "
+    return _swarm_line(s["swarm"]) + "\n" + ("[Lane 1 status, tick %d] NEV $%.2fM (rank %s/%s), cash $%.2fM, revenue $%s. Listings %d, contracts %d, open RFPs %d, "
             "assets in space %d. Latest think: %s"
             % (s["tick"], s["nev"] / 1e6, s["rank"], s["teams"], s["cash"] / 1e6, f"{s['power_rev'] + s['compute_rev']:,.0f}",
                len(s["listings"]), len(s["contracts"]), len(s["open_rfps"]), len(s["assets"]),
