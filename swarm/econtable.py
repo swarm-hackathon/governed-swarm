@@ -84,8 +84,10 @@ def main():
     spot = cat["spot_prices_by_hub"].get(port, cat["spot_prices_earth"])
     k_imp = cat["economy"]["market"]["price_elasticity"]
 
-    def bom_cost(bp):
+    def bom_cost(bp, raw=False):
         need = site.bom(cat["modules"], bp)
+        if raw:
+            need = site.raw_inputs(need)[0]
         # ask spread 1.07, times the average of the exponential price impact over the purchase
         usd = sum(spot[c] * t * 1.07 * (math.exp(k_imp * t) - 1) / (k_imp * t) for c, t in need.items())
         return usd, sum(need.values())
@@ -96,20 +98,25 @@ def main():
           % ("+".join(site.SHIPYARD["modules"]), f"{yard_usd:,.0f}", yard_t, LIFT_T, f"{ROCKET_AND_FUEL:,.0f}"))
     print("%-34s %7s %6s %10s | %8s %8s %11s | %8s %8s %11s"
           % ("route", "flights", "lift t", "cost $", "LEO $/tk", "payback", "LEO net", "GEO $/tk", "payback", "GEO net"))
+    ref_usd, ref_t = site.blueprint_cost(cat["modules"], mult, site.REFINERY_YARD)
     rows = []
-    for first in (True, False):
-        for bp in (site.POWER_SAT_LITE, site.POWER_SAT, site.POWER_SAT_3, site.POWER_SAT_5):
-            usd, tonnes = bom_cost(bp)
-            lift = tonnes + (yard_t if first else 0.0)
+    for first, raw in ((True, False), (False, False), (True, True), (False, True)):
+        if raw and first:
+            print("-- if Earth will not sell refined_rare / zero_g_semiconductors: refinery yard ($%s, %.1f t), "
+                  "fly rare_earths + silicon and make both in orbit" % (f"{ref_usd:,.0f}", ref_t))
+        for bp in (site.POWER_SAT, site.POWER_SAT_3, site.POWER_SAT_5):
+            usd, tonnes = bom_cost(bp, raw)
+            y_usd, y_t = (ref_usd, ref_t) if raw else (yard_usd, yard_t)
+            lift = tonnes + (y_t if first else 0.0)
             flights = math.ceil(lift / LIFT_T)
-            cost = usd + (yard_usd if first else 0.0) + flights * ROCKET_AND_FUEL
+            cost = usd + (y_usd if first else 0.0) + flights * ROCKET_AND_FUEL
             wait = flights * TICKS_TO_ORBIT + math.ceil(tonnes)  # fab_rate 1.0 read as one tonne per tick
             cells = []
             for node in ("leo_return", "geo_ring"):
                 mwh, _ = output_per_tick(bp, cat["modules"], *ORBITS[node])
                 rev = mwh * price(pw, mwh)
                 cells += [rev, cost / rev, rev * max(0, left - wait) - cost]
-            name = ("yard + " if first else "next: ") + bp["name"]
+            name = (("refinery + " if raw else "yard + ") if first else "next: ") + bp["name"]
             rows.append((name, flights, lift, cost, cells))
             print("%-34s %7d %6.1f %10s | %8s %8.0f %11s | %8s %8.0f %11s"
                   % (name, flights, lift, f"{cost:,.0f}", f"{cells[0]:,.0f}", cells[1], f"{cells[2]:,.0f}",
@@ -121,7 +128,7 @@ def main():
 
     spendable = cash - CASH_FLOOR
     # First revenue should not wait for a third rocket: keep the opening route to two flights.
-    fits = [r for r in rows if r[0].startswith("yard") and r[3] <= spendable and r[1] <= 2]
+    fits = [r for r in rows if r[0].startswith("yard +") and r[3] <= spendable and r[1] <= 2]
     best = max(fits, key=lambda r: r[4][2]) if fits else None
     if best:
         print("\nRecommended first route: %s (%d flights, $%s; cash above the floor is $%s)."
