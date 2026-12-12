@@ -105,8 +105,8 @@ def test_strategist_runs_without_durable_and_falls_back_safely(runs, monkeypatch
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
     assert [p for p, _ in strategist._paths()] == ["anthropic"]
     calls = []
-    advice = strategist.advise({"kind": "failure", "phase": "launch"},
+    advice = strategist.advise({"kind": "failure", "phase": "launch", "_sleep": lambda s: None},
                                call=lambda path, kw, user: calls.append(path) or (_ for _ in ()).throw(RuntimeError("down")))
-    assert calls == ["anthropic"] and advice["decision"] == strategist.SAFE["failure"]
+    assert calls == ["anthropic"] * 3 and advice["decision"] == strategist.SAFE["failure"]
     trace = json.loads((runs / "receipts.jsonl").read_text().splitlines()[-1])
     assert trace["agent"] == "strategist" and "down" in json.dumps(trace)

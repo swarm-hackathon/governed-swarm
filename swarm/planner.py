@@ -6,6 +6,8 @@ bind site autonomy. Each phase's proposals are built when the phase starts, beca
 need ids the sim returned for earlier ones (the rocket, the deployed satellite)."""
 import asyncio, os
 from swarm import receipts, strategist
+from swarm.dispatcher import Dispatcher
+from swarm.localgov import PHASE_CHECKPOINTS
 from swarm.agents import flight, industry, navigation, site
 
 MISSION = os.environ.get("SWARM_MISSION", "m2")  # a new name gives a new mission fresh step keys
@@ -30,6 +32,8 @@ class Planner:
         self.state.pulse.setdefault("cash", who["cash_usd"])
         rocket = lambda: self.state.get(MISSION + ":rocket_id", industry.ROCKET_LABEL)
         sat = lambda: self.state.get(MISSION + ":sat_id", site.KIT_LABEL)
+        kits = flight.kits_to_fly(site.KIT_LABEL)
+        sats = lambda: [sat()] if len(kits) == 1 else kits  # several kits: address each by its label
         # (name, agent, proposals(), state key that stores the sim's created_id, or None)
         build = [] if site.EXISTING_KIT else [
             # One batch per dependent step: order inside a batch is not guaranteed (hard rule 6).
@@ -45,11 +49,12 @@ class Planner:
             # Bind FDIR to the rocket ON THE PAD: lifters 1 and 3 overheated on arrival (ticks 609, 4440)
             # because their site program was bound only after they parked in orbit.
             ("protect_rocket", "site", lambda: site.protect(rocket()), None),
-            ("launch", "flight", lambda: flight.launch(az, rocket(), [site.KIT_LABEL]), None),
+            ("launch", "flight", lambda: flight.launch(az, rocket(), flight.kits_to_fly(site.KIT_LABEL)), None),
             ("arrival", None, rocket, None),
-            ("deploy", "site", site.deploy, "sat_id"),
-            ("bind_site", "site", lambda: site.bind_and_enable(sat())[:1], None),
-            ("enable_site", "site", lambda: site.bind_and_enable(sat())[1:], None),
+            ("deploy", "site", lambda: site.deploy(flight.kits_to_fly(site.KIT_LABEL)), "sat_id"),
+            # With several kits, each station is bound before any is switched on (bind first, then enable).
+            ("bind_site", "site", lambda: [p for s in sats() for p in site.bind_and_enable(s)[:1]], None),
+            ("enable_site", "site", lambda: [p for s in sats() for p in site.bind_and_enable(s)[1:]], None),
         ]
 
     def arrived(self, asm):
@@ -62,6 +67,10 @@ class Planner:
     async def run(self):
         lim, phases = self.phases()
         match = self.api.event()["world_name"]
+        gov = self.sup.gov
+        dispatcher = Dispatcher(self.api, gov)
+        if self.live:
+            print("[undertaking] %s resumes at %s" % (MISSION, gov.begin(MISSION, {"match": match})), flush=True)
         for name, agent, build, id_key in phases:
             done_key = "done:%s:%s:%s" % (match, MISSION, name)
             if self.state.get(done_key):
@@ -96,7 +105,14 @@ class Planner:
                 last = max([s for s, _ in self.state.packets("action_receipt")], default=0)
                 self.state.put("sent:%s:%d" % (done_key, attempt), last)
             key = "%s-%s-%s-%s-%d" % (match.split()[0], MISSION, name, flight.program()[0], attempt)
-            print("[%s] %s" % (name, self.api.submit(actions, key)), flush=True)
+            # The dispatcher gates, claims the key once and sends. The key format is unchanged, so the
+            # server still deduplicates anything sent before this hook existed.
+            out = dispatcher.send(MISSION, name, attempt, actions, agent=agent, key=key, site_ready=site_ready,
+                                  cash=self.state.pulse.get("cash"), tick=self.state.pulse.get("tick"))
+            step_key = out["key"]
+            print("[%s] %s %s" % (name, out["reason"], out["response"] or ""), flush=True)
+            if not out["sent"] and not out["reason"].startswith("duplicate"):
+                return self.on_failure(name, "gate: " + out["reason"])
             while True:  # HTTP 200 only means queued; wait for the sim's own receipts
                 got = self.state.packets("action_receipt", last)
                 if len(got) >= len(actions) or any(not d["ok"] for _, d in got):
@@ -104,6 +120,9 @@ class Planner:
                 await asyncio.sleep(1)
             for _, d in got:
                 receipts.write("sim", {"phase": name, "summary": d["summary"]}, "action_receipt", d["ok"])
+            if step_key:
+                gov.complete_step(step_key, {"ok": all(d["ok"] for _, d in got),
+                                             "summaries": [d.get("summary") for _, d in got]})
             if not all(d["ok"] for _, d in got):
                 self.state.put("attempt:" + done_key, attempt + 1)
                 why = "; ".join(d["summary"] for _, d in got if not d["ok"])
@@ -119,6 +138,8 @@ class Planner:
             if id_key and created:
                 self.state.put("%s:%s" % (MISSION, id_key), created[-1])
             self.state.put(done_key, True)
+            if name in PHASE_CHECKPOINTS:  # undertaking checkpoint reached on this phase's ok receipts
+                gov.checkpoint(MISSION, PHASE_CHECKPOINTS[name])
 
     def on_failure(self, phase, why):
         receipts.write("planner", {"phase": phase}, why, False)

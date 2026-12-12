@@ -1,6 +1,7 @@
 """Scope and budget check for every proposed action. Allow or block, and always leave a receipt."""
 import os
 from swarm import receipts
+from swarm.localgov import Governance
 
 SCOPE = {
     "flight": {"upload_flight_software", "bind_flight_software", "launch_transit", "test_flight"},
@@ -8,22 +9,37 @@ SCOPE = {
     "navigation": set(),
     # P2P services (software licences etc.). $0 budget: it may list and accept, never pay.
     "market": {"publish_service_listing", "accept_p2p_contract", "send_comms"},
+    # Paid market intel (Banjoberg data pass etc.): small prepaid software licences only.
+    "intel": {"send_comms", "propose_p2p_contract"},
     "site": {"upload_site_autonomy", "bind_site_autonomy", "register_blueprint", "build_assembly",
              "deploy_kit", "set_policy", "test_autonomy"},
     # Fleet keeper: keeps what is already in orbit alive. $0: repairs use parts already at the node.
     "keeper": {"bind_site_autonomy", "set_policy", "repair_assembly", "scrap_assembly"},
 }
-BUDGET_USD = {"keeper": 0, "market": 0, "flight": 20_000, "industry": 500_000, "site": 400_000}  # per process run; tune, do not delete
+BUDGET_USD = {"keeper": 0, "market": 0, "intel": 1_000, "flight": 20_000, "industry": 500_000, "site": 400_000}  # per process run; tune, do not delete
 CASH_RESERVE = 1_000_000
 TEST_FEE = 2_000
 # Past this tick a new launch cannot repay its rocket and fuel before the match ends (about tick 10,080).
 LAUNCH_CUTOFF_TICK = int(os.environ.get("LAUNCH_CUTOFF_TICK", "9400"))
 
 
+def _gov_path(state):
+    """The gate database lives beside the state database (runs/governance.db next to runs/swarm.db)."""
+    try:
+        from pathlib import Path
+        return Path(state.db.execute("pragma database_list").fetchone()[2]).parent / "governance.db"
+    except Exception:
+        return None
+
+
 class Supervisor:
-    def __init__(self, state):
+    def __init__(self, state, gov=None):
         self.state = state
         self.spent = {}
+        try:
+            self.gov = gov or Governance(_gov_path(state))
+        except Exception:  # no gate db: the supervisor's own checks still run
+            self.gov = None
 
     def check(self, agent, action, est_cost=0.0, azimuth_limits=None, site_ready=None, vehicle_ready=None,
               scrap_reason=None):
@@ -59,6 +75,19 @@ class Supervisor:
             rule, ok = "scrap_needs_keeper_reason", False
         elif kind == "spot_trade" and abs(action["delta_tonnes"]) > 500:
             rule, ok = "trade_size_cap", False
+        # Local action gate (swarm/localgov.py): hard rules from rules.yaml, right before anything is sent.
+        # Fail-open: if the gate itself raises, the decision above stands unchanged (it can never block or send).
+        try:
+            if ok:
+                verdict, grule, why = self.gov.check_action(action, agent=agent, caller="dispatcher", cash=cash,
+                                                            est_cost=est_cost, cash_floor=CASH_RESERVE,
+                                                            site_ready=site_ready, tick=self.state.pulse.get("tick"))
+                if verdict != "allow":
+                    rule, ok = "gate_%s:%s" % (verdict, grule), False
+            else:
+                self.gov.log_decision(agent, action, "deny", rule, tick=self.state.pulse.get("tick"), cash=cash)
+        except Exception:
+            pass
         if ok:
             self.spent[agent] = self.spent.get(agent, 0) + est_cost
         shown = {k: v for k, v in action.items() if k not in ("source", "script")}

@@ -69,7 +69,8 @@ PAYLOAD = POWER_SAT  # first launch; the power market is ~5% full vs ~63% for co
 KIT_LABEL = os.environ.get("SWARM_KIT", "power-sat-1")
 # Set SWARM_KIT to fly a kit we already hold (e.g. a licensed design built on Earth): the planner then
 # skips registering and building one. SWARM_KIT_MASS_T is its mass for the flight qualification.
-EXISTING_KIT = bool(os.environ.get("SWARM_KIT"))
+# LAUNCH_KITS (several kits on one lifter, see flight.kits_to_fly) also means the kits already exist.
+EXISTING_KIT = bool(os.environ.get("SWARM_KIT") or os.environ.get("LAUNCH_KITS"))
 
 BANNED = (ast.Lambda, ast.ClassDef, ast.Try, ast.With, ast.Global, ast.Nonlocal, ast.Delete,
           ast.Assert, ast.Yield, ast.YieldFrom, ast.Is, ast.IsNot, ast.ImportFrom, ast.ListComp,
@@ -116,8 +117,9 @@ def build_kit(spaceport_id, est_cost):
               "packed": True, "label": KIT_LABEL}, est_cost)]
 
 
-def deploy():
-    return [({"kind": "deploy_kit", "kit_id": KIT_LABEL, "label": KIT_LABEL}, 0.0)]
+def deploy(labels=None):
+    """Unpack every kit that flew. The label doubles as the new assembly's id in later actions."""
+    return [({"kind": "deploy_kit", "kit_id": k, "label": k}, 0.0) for k in (labels or [KIT_LABEL])]
 
 
 def bind_and_enable(assembly_id):

@@ -1,5 +1,6 @@
 """Deterministic flight code handling. No LLM here."""
 import hashlib
+import os
 from swarm import sim
 from swarm.agents.industry import ASM
 
@@ -15,6 +16,12 @@ def upload(asm=ASM):
     name, src = program()
     return [({"kind": "upload_flight_software", "name": name, "phase": "ascent", "source": src}, 0.0),
             ({"kind": "bind_flight_software", "assembly_id": asm, "phase": "ascent", "program_id": name}, 0.0)]
+
+
+def kits_to_fly(default):
+    """Kit labels/ids for this launch: LAUNCH_KITS="powersat-1,powersat-2" flies two kits on one lifter."""
+    env = os.environ.get("LAUNCH_KITS", "")
+    return [k.strip() for k in env.split(",") if k.strip()] or [default]
 
 
 def launch(azimuth, asm=ASM, kits=None):

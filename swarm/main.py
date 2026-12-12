@@ -32,7 +32,7 @@ def qualify(api, state):
     cat = api.catalog()
     mods = cat["modules"] if isinstance(cat["modules"], list) else list(cat["modules"].values())
     _, payload_t = site.blueprint_cost(mods, port["manufacturing_cost_mult"])  # qualify with the kit aboard
-    payload_t = float(os.environ.get("SWARM_KIT_MASS_T", payload_t))
+    payload_t = float(os.environ.get("QUALIFY_PAYLOAD_T") or payload_t)  # e.g. 19.6 for two 9.8 t kits
     print("qualifying %s at azimuth %.1f with %.2f t payload" % (name, az, payload_t), flush=True)
     res = api.test_flight(blueprint_id="bp_starter_lifter_mk1", phase="ascent", launch_azimuth_deg=az,
                           script=src, spaceport_id=port["id"], payload_mass_t=round(payload_t, 3))

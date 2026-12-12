@@ -1,0 +1,30 @@
+# Hard rules, loaded into the `rules` table at start (swarm/localgov.py). The gate enforces each one
+# right before the dispatcher sends. `check` names the function in governance.CHECKS.
+- id: cash_floor
+  text: "Keep a cash floor. No action may take cash below it."
+  check: cash_floor
+  verdict: deny
+- id: no_weather_override
+  text: "Never override weather. Wait for the next clear tick."
+  check: no_weather_override
+  verdict: deny
+- id: dispatcher_only
+  text: "Only the dispatcher sends actions to the sim. No agent, script or person calls the sim's write endpoints any other way."
+  check: dispatcher_only
+  verdict: deny
+- id: receipt_required
+  text: "A step is done only when its action_receipt arrives. HTTP 200 means queued, not done."
+  check: receipt_required
+  verdict: deny
+- id: launch_without_payload
+  text: "No launch without payload."
+  check: launch_without_payload
+  verdict: deny
+- id: payload_without_site_software
+  text: "No payload without site software: switch on no site without a qualified site program."
+  check: payload_without_site_software
+  verdict: hold
+- id: no_secrets_in_logs
+  text: "No secrets in git, logs or chat. Tokens live in env vars and Azure Container App secrets."
+  check: no_secrets
+  verdict: deny
