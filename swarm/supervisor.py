@@ -39,11 +39,30 @@ def _gov_path(state):
 class Supervisor:
     def __init__(self, state, gov=None):
         self.state = state
-        self.spent = {}
+        self.spent = self._load_spent()
         try:
             self.gov = gov or Governance(_gov_path(state))
         except Exception:  # no gate db: the supervisor's own checks still run
             self.gov = None
+
+    # Budgets are per match, not per process: the hands-off watchdog restarts processes forever, and a
+    # crash loop must not refill them. Spend is kept in the state db and shared by every process that uses
+    # it (think, keeper, crew). Set BUDGET_EPOCH to a new value to start the counters again on purpose.
+    def _spent_key(self):
+        import os
+        return "spent:" + os.environ.get("BUDGET_EPOCH", "1")
+
+    def _load_spent(self):
+        try:
+            return dict(self.state.get(self._spent_key(), {}) or {})
+        except Exception:  # a state without a store (tests): in-memory only
+            return dict(getattr(self, "spent", {}) or {})
+
+    def _save_spent(self):
+        try:
+            self.state.put(self._spent_key(), self.spent)
+        except Exception:
+            pass
 
     def check(self, agent, action, est_cost=0.0, azimuth_limits=None, site_ready=None, vehicle_ready=None,
               scrap_reason=None):
@@ -51,6 +70,7 @@ class Supervisor:
         vehicle_ready: True once site autonomy (FDIR) is bound to the launching rocket itself, on the pad.
         scrap_reason: the keeper's evidence that an assembly is a wreck or a worn spent stage."""
         kind = action["kind"]
+        self.spent = self._load_spent()
         cash = self.state.pulse.get("cash")
         rule, ok = "in_scope_and_budget", True
         if kind not in SCOPE.get(agent, set()):
@@ -106,8 +126,10 @@ class Supervisor:
                 self.gov.log_decision(agent, action, "deny", rule, tick=self.state.pulse.get("tick"), cash=cash)
         except Exception:
             pass
-        if ok:
+        if ok and est_cost:
+            self.spent = self._load_spent()  # another process may have spent since we last looked
             self.spent[agent] = self.spent.get(agent, 0) + est_cost
+            self._save_spent()
         shown = {k: v for k, v in action.items() if k not in ("source", "script")}
         receipts.write(agent, shown, rule, ok, {"cash": cash, "tick": self.state.pulse.get("tick"),
                                                "est_cost": est_cost, "spent": self.spent.get(agent, 0),
