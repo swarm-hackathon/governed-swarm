@@ -90,6 +90,11 @@ class Sim:
                                 self.state.put("cursor", [epoch, 0])
                                 if seq:
                                     break  # reconnect from 0 in the new epoch
+                            gap = p.get("buffer_evicted_before_seq")
+                            if seq and gap and gap > seq + 1:
+                                # Packets seq+1..gap-1 are gone from the server for good. Log it; no paid resync.
+                                print("[stream] GAP: lost seq %d..%d" % (seq + 1, gap - 1), flush=True)
+                                self.state.put("gap:%d:%d" % (epoch, seq), gap)
                             delay = 0.5
                             print("[stream] connected, tick", p["current_tick"], flush=True)
                         elif p["kind"] == "stream_lagged":
@@ -99,6 +104,7 @@ class Sim:
                             if p["kind"] in ("action_receipt", "event", "flight_playback"):
                                 d = p["data"]
                                 print("[%s] %s" % (p["kind"], d.get("summary") or d.get("message") or d.get("diagnostic")), flush=True)
+                await asyncio.sleep(0.5)  # server closed cleanly: don't spin on reconnect
             except Exception as e:
                 print("[stream] %s: %s; retry in %.1fs" % (type(e).__name__, e, delay), flush=True)
                 await asyncio.sleep(delay)
