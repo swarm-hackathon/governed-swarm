@@ -42,11 +42,13 @@ SHIPYARD = {"name": "yard_mk1", "frame": "frame_orbital",
 REFINERY_YARD = {"name": "yard_refinery", "frame": "frame_orbital",
                  "modules": ["shipyard_core", "processor", "solar_array", "solar_array", "radiator"]}
 # Mining rig: the only source of rare earths (Earth refused ore and refined metal at ticks 2850 and 2863,
-# and no player sells either). 11.4 t, which is inside the 11.6 t the flight stand proved, and 6 of 6 slots.
-# Power: 240 kW arrays vs about 130 kW with drill and refinery both running. Heat: about 112 vs 184 kW.
-# No battery: it must sit in near-constant sunlight (shackleton_rim, malapert_ridge, or an asteroid).
-MINING_RIG = {"name": "rare_rig_mk1", "frame": "frame_mobile",
-              "modules": ["extractor", "processor", "solar_array", "solar_array", "radiator", "sensor_suite"]}
+# and no player sells either). 12.6 t, all 6 slots of the mobile frame.
+# Power: 240 kW arrays at full sun vs about 130 kW with drill and refinery both running. The rim sites are
+# not always lit (catalog, tick 3327: shackleton_rim flux 0.46; malapert_ridge 0.0 with 24 ticks to
+# sunrise) and shackleton_rim sits at 210 K, below the 218 K freeze limit, so the rig carries a battery
+# (850 kWh) in place of the sensor suite. The site reports its own deposit grade once deployed.
+MINING_RIG = {"name": "rare_rig_mk2", "frame": "frame_mobile",
+              "modules": ["extractor", "processor", "solar_array", "solar_array", "radiator", "battery_bank"]}
 RIG_LABEL = "rare-rig-1"
 YARD_LABEL = "yard-1"
 BOM_FIELDS = {"fab_avionics_t": "avionics", "fab_parts_t": "structural_parts", "fab_rare_t": "refined_rare",
@@ -184,7 +186,7 @@ def deploy_rig():
 
 
 def survey(assembly_id, body_id, lat_deg, lon_deg, radius_deg=12.0):
-    """Scan a 5x5 grid of cells around a point with the rig's sensor suite; results arrive as recon_geoscan."""
+    """Scan a 5x5 grid of cells around a point from an assembly that carries a sensor_suite (the mk2 rig does not); results arrive as recon_geoscan."""
     return [({"kind": "scan_surface_swathe", "assembly_id": assembly_id, "body_id": body_id,
               "center_lat_deg": lat_deg, "center_lon_deg": lon_deg, "radius_deg": radius_deg}, 0.0)]
 
