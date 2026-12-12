@@ -22,3 +22,9 @@ def build_rocket(spaceport_id, import_cost, manufacturing_mult):
     """Replacement Starter Lifter. Cost is the upper estimate: import cost x 1.25 markup x spaceport."""
     return [({"kind": "build_assembly", "blueprint_id": ROCKET_BP, "node_id": spaceport_id,
               "label": ROCKET_LABEL}, import_cost * 1.25 * manufacturing_mult)]
+
+
+def buy_bom(spaceport_id, need, spot):
+    """Buy shipyard fabrication inputs (site.bom) at the home pad; spot is that pad's price table. 1.07 ask spread plus 1.15 headroom for price impact."""
+    return [({"kind": "spot_trade", "node_id": spaceport_id, "commodity": c, "delta_tonnes": t},
+             spot[c] * t * 1.07 * 1.15) for c, t in need.items()]

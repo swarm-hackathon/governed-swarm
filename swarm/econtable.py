@@ -10,6 +10,7 @@ real revenue; the formulas are:
     price   = base / (1 + 0.65 * world_supply / demand_capacity)
 """
 import json
+import math
 import os
 import urllib.request
 from pathlib import Path
@@ -20,6 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MATCH_TICKS = 10080
 CASH_FLOOR = 1_000_000          # swarm/supervisor.py CASH_RESERVE
 ROCKET_AND_FUEL = 435_000       # upper estimate: lifter 308.6k + propellant 126k (not yet server-confirmed)
+LIFT_T = 13.5                   # starter lifter payload from the catalog blueprint; kits plus cargo
 TICKS_TO_ORBIT = 60             # build, fuel, weather hold, ascent, deploy: a guess until mission 2 has flown
 # node: (sunlit fraction, power coupling) from PHYSICS_SPEC section 5; sunlit is the low end of the range
 ORBITS = {"leo_return": (0.66, 0.62), "leo_equatorial": (0.66, 0.62), "sso_polar": (0.88, 0.88),
@@ -76,38 +78,59 @@ def main():
               % (name, s["clearing_price_usd"], s["unit_label"], 100 * s["saturation_ratio"],
                  s["tick_world_supply"], s["demand_capacity"]))
 
-    print("\n%-16s %-14s %7s %5s %9s %9s %8s %11s %11s  %s"
-          % ("payload", "orbit", "debris%", "t", "mission$", "$/tick", "payback", "net now", "net if 3x", "note"))
-    rows = []
-    for bp in (site.POWER_SAT, site.POWER_SAT_LITE, site.COMPUTE_SAT):
-        kit, mass = site.blueprint_cost(cat["modules"], mult, bp)
-        mission = kit + ROCKET_AND_FUEL
-        for node, (sunlit, coupling) in ORBITS.items():
-            mwh, pflop = output_per_tick(bp, cat["modules"], sunlit, coupling)
-            now = mwh * price(pw, mwh) + pflop * price(cp, pflop)
-            crowded = mwh * price(pw, mwh, 3.0) + pflop * price(cp, pflop, 3.0)
-            earn_ticks = max(0, left - TICKS_TO_ORBIT)
-            risk = nodes.get(node, {}).get("collision_risk_pct", 0.0)
-            note = "" if node.startswith("leo") else "needs an upper-stage transfer (Lane 2 to confirm)"
-            if risk > 20:
-                note = (note + "; " if note else "") + "heavy debris: relies on evade_conjunction every tick"
-            rows.append((now * earn_ticks - mission, bp["name"], node, risk, mission, now,
-                         mission / now if now else 0, crowded * earn_ticks - mission, note, mass))
-    for net, name, node, risk, mission, rev, payback, net3, note, mass in sorted(rows, reverse=True):
-        print("%-16s %-14s %7.1f %5.1f %9s %9s %8.0f %11s %11s  %s"
-              % (name, node, risk, mass, f"{mission:,.0f}", f"{rev:,.0f}", payback, f"{net:,.0f}", f"{net3:,.0f}", note))
+    # --- Shipyard route. Satellites cannot be bought on Earth (receipt at tick 2524), so every route is:
+    # fly a yard kit plus fabrication inputs to orbit, deploy the yard, fabricate the satellite there.
+    port = who["home_spaceport_id"]
+    spot = cat["spot_prices_by_hub"].get(port, cat["spot_prices_earth"])
+    k_imp = cat["economy"]["market"]["price_elasticity"]
 
-    best = max(r for r in rows if r[2].startswith("leo"))
-    n_afford = int((cash - CASH_FLOOR) // best[4])
-    print("\nNext build: %s to %s. Cash above the floor pays for %d more mission(s) at $%s each."
-          % (best[1], best[2], n_afford, f"{best[4]:,.0f}"))
-    print("Stop building when payback (%.0f ticks) + %d ticks to orbit exceeds ticks left: after tick %d."
-          % (best[6], TICKS_TO_ORBIT, MATCH_TICKS - TICKS_TO_ORBIT - best[6]))
+    def bom_cost(bp):
+        need = site.bom(cat["modules"], bp)
+        # ask spread 1.07, times the average of the exponential price impact over the purchase
+        usd = sum(spot[c] * t * 1.07 * (math.exp(k_imp * t) - 1) / (k_imp * t) for c, t in need.items())
+        return usd, sum(need.values())
+
+    yard_usd, yard_t = site.blueprint_cost(cat["modules"], mult, site.SHIPYARD)
+    print("\nyard kit (%s): $%s, %.2f t. Lift per flight assumed %.1f t (stand-proven: 11.6 t). "
+          "Rocket + fuel per flight $%s (upper estimate)."
+          % ("+".join(site.SHIPYARD["modules"]), f"{yard_usd:,.0f}", yard_t, LIFT_T, f"{ROCKET_AND_FUEL:,.0f}"))
+    print("%-34s %7s %6s %10s | %8s %8s %11s | %8s %8s %11s"
+          % ("route", "flights", "lift t", "cost $", "LEO $/tk", "payback", "LEO net", "GEO $/tk", "payback", "GEO net"))
+    rows = []
+    for first in (True, False):
+        for bp in (site.POWER_SAT_LITE, site.POWER_SAT, site.POWER_SAT_3, site.POWER_SAT_5):
+            usd, tonnes = bom_cost(bp)
+            lift = tonnes + (yard_t if first else 0.0)
+            flights = math.ceil(lift / LIFT_T)
+            cost = usd + (yard_usd if first else 0.0) + flights * ROCKET_AND_FUEL
+            wait = flights * TICKS_TO_ORBIT + math.ceil(tonnes)  # fab_rate 1.0 read as one tonne per tick
+            cells = []
+            for node in ("leo_return", "geo_ring"):
+                mwh, _ = output_per_tick(bp, cat["modules"], *ORBITS[node])
+                rev = mwh * price(pw, mwh)
+                cells += [rev, cost / rev, rev * max(0, left - wait) - cost]
+            name = ("yard + " if first else "next: ") + bp["name"]
+            rows.append((name, flights, lift, cost, cells))
+            print("%-34s %7d %6.1f %10s | %8s %8.0f %11s | %8s %8.0f %11s"
+                  % (name, flights, lift, f"{cost:,.0f}", f"{cells[0]:,.0f}", cells[1], f"{cells[2]:,.0f}",
+                     f"{cells[3]:,.0f}", cells[4], f"{cells[5]:,.0f}"))
+    print("LEO debris risk now: leo_return %.0f%%, leo_freeflyer %.0f%%, leo_equatorial %.0f%%; geo_ring %.0f%%, "
+          "meo_ring %.0f%%." % tuple(nodes[n]["collision_risk_pct"] for n in
+                                    ("leo_return", "leo_freeflyer", "leo_equatorial", "geo_ring", "meo_ring")))
+    print("GEO columns need every flight (yard and cargo) to reach geo_ring: Lane 2 to confirm.")
+
+    spendable = cash - CASH_FLOOR
+    # First revenue should not wait for a third rocket: keep the opening route to two flights.
+    fits = [r for r in rows if r[0].startswith("yard") and r[3] <= spendable and r[1] <= 2]
+    best = max(fits, key=lambda r: r[4][2]) if fits else None
+    if best:
+        print("\nRecommended first route: %s (%d flights, $%s; cash above the floor is $%s)."
+              % (best[0], best[1], f"{best[3]:,.0f}", f"{spendable:,.0f}"))
     rate = credit["credit_interest_per_tick"]
-    hold = best[6] + TICKS_TO_ORBIT
-    print("Credit: line $%s at %.3f%% per tick. Borrowing one mission and repaying at payback costs about "
-          "$%s interest against about $%s earned by match end: worth it only once cash is at the floor."
-          % (f"{credit['max_credit_line']:,.0f}", 100 * rate, f"{best[4] * rate * hold:,.0f}", f"{best[0]:,.0f}"))
+    print("Credit: line $%s at %.3f%% per tick, so $500k held for 600 ticks costs about $%s."
+          % (f"{credit['max_credit_line']:,.0f}", 100 * rate, f"{500_000 * rate * 600:,.0f}"))
+    print("Unverified: that refined_rare and zero_g_semiconductors can be bought at Earth spot and flown up; "
+          "that parts and avionics are needed in orbit too (assumed yes); fabrication time.")
 
 
 if __name__ == "__main__":

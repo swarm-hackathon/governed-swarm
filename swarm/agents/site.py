@@ -23,6 +23,23 @@ POWER_SAT = {"name": "power_sat_mk1", "frame": "frame_orbital",
 # propellant for a transfer out of the LEO debris belt. Candidate only; not built or flown.
 POWER_SAT_LITE = {"name": "power_sat_lite", "frame": "frame_orbital",
                   "modules": ["solar_power_transmitter", "radiator"]}
+# The sim refuses to build anything with a transmitter or compute cluster on Earth (receipt, tick 2524:
+# "requires Vacuum Orbital Shipyard ... use_local_fabrication=true at an orbital node with a deployed
+# shipyard_core and required off-Earth BOM"). So satellites are fabricated in orbit from cargo.
+# Three and five transmitters share one frame and one radiator: 207 / 343 kW heat vs 294 / 366 kW rejected.
+POWER_SAT_3 = {"name": "power_sat_3", "frame": "frame_orbital",
+               "modules": ["solar_power_transmitter"] * 3 + ["radiator"]}
+POWER_SAT_5 = {"name": "power_sat_5", "frame": "frame_orbital",
+               "modules": ["solar_power_transmitter"] * 5 + ["radiator"]}
+# The yard itself has no rare or semiconductor inputs, so it can be bought on Earth as a packed kit.
+# 9.05 t. Power: 120 kW array (79 kW at LEO sunlight) vs 29.5 kW draw. Heat: 29 kW vs 196 kW rejected;
+# without the radiator it is 29 vs 16 and the bus would climb the way the first lifter's did.
+SHIPYARD = {"name": "yard_mk1", "frame": "frame_orbital",
+            "modules": ["shipyard_core", "solar_array", "radiator"]}
+YARD_LABEL = "yard-1"
+BOM_FIELDS = {"fab_avionics_t": "avionics", "fab_parts_t": "structural_parts", "fab_rare_t": "refined_rare",
+              "fab_semiconductors_t": "zero_g_semiconductors", "fab_thorium_t": "thorium_isotopes",
+              "fab_pgms_t": "pgms"}
 PAYLOAD = POWER_SAT  # first launch; the power market is ~5% full vs ~63% for compute
 KIT_LABEL = "power-sat-1"
 
@@ -90,3 +107,33 @@ def protect(assembly_id):
     """
     name, _ = program()
     return [({"kind": "bind_site_autonomy", "assembly_id": assembly_id, "program_id": name}, 0.0)]
+
+
+def bom(modules_catalog, bp):
+    """Tonnes of each commodity the shipyard needs on hand to fabricate blueprint bp."""
+    by_kind = {m["kind"]: m for m in modules_catalog}
+    need = {}
+    for k in [bp["frame"]] + bp["modules"]:
+        for field, commodity in BOM_FIELDS.items():
+            t = by_kind[k].get(field, 0.0)
+            if t:
+                need[commodity] = round(need.get(commodity, 0.0) + t, 3)
+    return need
+
+
+def build_yard_kit(spaceport_id, est_cost):
+    """Two batches: register, then build (order inside one batch is not guaranteed)."""
+    return [({"kind": "register_blueprint", **SHIPYARD}, 0.0),
+            ({"kind": "build_assembly", "blueprint_id": SHIPYARD["name"], "node_id": spaceport_id,
+              "packed": True, "label": YARD_LABEL}, est_cost)]
+
+
+def deploy_yard():
+    return [({"kind": "deploy_kit", "kit_id": YARD_LABEL, "label": YARD_LABEL}, 0.0)]
+
+
+def fabricate(node_id, bp, label):
+    """Register the satellite, then build it at our own yard from cargo already at node_id."""
+    return [({"kind": "register_blueprint", **bp}, 0.0),
+            ({"kind": "build_assembly", "blueprint_id": bp["name"], "node_id": node_id,
+              "use_local_fabrication": True, "label": label}, 0.0)]
