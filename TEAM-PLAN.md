@@ -43,15 +43,15 @@ Written about 12:40 PM PT on Sat Dec 12. Guidance, not law: if a fact below turn
 Each lane owns its files. Do not edit another lane's files; ask for a hook instead.
 Branch per lane: `lane<N>/<topic>`, small PRs into `main`, Lane 1 merges.
 
-| Lane | Mission | Owns (only this lane edits) |
-|---|---|---|
-| **1 Live Ops** (single writer) | Merge Mission 2, run it live, keep the launch loop going | `swarm/planner.py`, `swarm/main.py`, `swarm/supervisor.py`, `swarm/adapter.py`, `swarm/state.py`, `swarm/receipts.py`, `runs/` |
-| **2 Flight & Nav** | Rocket reaches orbit with the 11.6 t kit; best orbit for the sat; booster recovery if time | `swarm/onboard/ascent.py`, `swarm/agents/flight.py`, `swarm/agents/navigation.py`, `swarm/sim.py`, `swarm/twin.py`, `ground-segment/groundseg/{astro,flightsim,fsw}/` |
-| **3 Payload & Economics** | Sat survives and earns; decide what to build next and when | `swarm/agents/site.py`, `swarm/agents/industry.py`, `swarm/onboard/site_fdir.py`, `swarm/sitecheck.py` |
-| **4 Fable + Durable** | Fable 5.2 as orchestrator between phases, routed through the Durable API, every call receipted | new `swarm/strategist.py`; `ground-segment/groundseg/strategy/` |
-| **5 Demo & Cloud** | Azure logs, `/status`, replay view, pitch, repo hygiene | new `deploy/`, new `swarm/statusd.py`, `README.md`, `handoff.md`, `TEAM-PLAN.md` |
+| Lane | Owner | Mission | Owns (only this lane edits) |
+|---|---|---|---|
+| **1 Live Ops** (single writer) | **Sriram** | Merge Mission 2, run it live, keep the launch loop going | `swarm/planner.py`, `swarm/main.py`, `swarm/supervisor.py`, `swarm/adapter.py`, `swarm/state.py`, `swarm/receipts.py`, `runs/` |
+| **2 Flight & Nav** | **Guha** | Rocket reaches orbit with the 11.6 t kit; best orbit for the sat; booster recovery if time | `swarm/onboard/ascent.py`, `swarm/agents/flight.py`, `swarm/agents/navigation.py`, `swarm/sim.py`, `swarm/twin.py`, `ground-segment/groundseg/{astro,flightsim,fsw}/` |
+| **3 Payload & Economics** | **Tikka** | Sat survives and earns; decide what to build next and when | `swarm/agents/site.py`, `swarm/agents/industry.py`, `swarm/onboard/site_fdir.py`, `swarm/sitecheck.py` |
+| **4 Fable + Durable** | **Prajit** | Fable 5.2 as orchestrator between phases, routed through the Durable API, every call receipted | new `swarm/strategist.py`; `ground-segment/groundseg/strategy/` |
+| **5 Demo & Cloud** | **Lokesh** | Azure logs, `/status`, replay view, pitch, repo hygiene | new `deploy/`, new `swarm/statusd.py`, `README.md`, `handoff.md`, `TEAM-PLAN.md` |
 
-### Lane 1: Live Ops
+### Lane 1: Live Ops (Sriram)
 1. Now: merge `tikka/mission-planner` into `main`; `python -m swarm.main run` (dry) prints all 10 phases.
 2. Run the flight stand once with the kit mass ($2,000) and the autonomy stand once ($750) using Lane 2
    and Lane 3's current code. Record results in `runs/`.
@@ -62,7 +62,7 @@ Branch per lane: `lane<N>/<topic>`, small PRs into `main`, Lane 1 merges.
    before starting each new mission; `statusd` reads `runs/` only.
 Done when: `whoami` shows `beamed_power_revenue_usd > 0`, then a second sat is on its way.
 
-### Lane 2: Flight & Nav
+### Lane 2: Flight & Nav (Guha)
 1. Now: confirm in the local twins (`swarm/twin.py`, `groundseg sim`) that ascent holds margin with an
    11.6 t payload across wind seeds. Hand Lane 1 the exact parameters to qualify.
 2. Answer for Lane 1 and 3: can the lifter's upper stage take the kit from LEO to `meo_ring` or
@@ -73,7 +73,7 @@ Done when: `whoami` shows `beamed_power_revenue_usd > 0`, then a second sat is o
 Done when: Lane 1 has qualified parameters and a destination with numbers.
 Cut: booster recovery if not passing locally by 1:30.
 
-### Lane 3: Payload & Economics
+### Lane 3: Payload & Economics (Tikka)
 1. Now: `python -m swarm.sitecheck` green; hand Lane 1 the `step_site` source for the autonomy stand.
 2. Verify the revenue estimate against the server once sat 1 is on: dollars per tick, eclipse losses,
    heat and battery behaviour. Fix `site_fdir.py` if the sat throttles.
@@ -82,7 +82,7 @@ Cut: booster recovery if not passing locally by 1:30.
    (2% fee, up to $2.5M after first orbit) pays for itself.
 Done when: sat 1 runs at full duty without faults and the next-build recommendation is posted.
 
-### Lane 4: Fable + Durable
+### Lane 4: Fable + Durable (Prajit)
 1. Now: `swarm/strategist.py` with one function, `advise(context: dict) -> dict`, returning
    `{"decision": ..., "rationale": ..., "proposals": [...]}`. Start from
    `ground-segment/groundseg/strategy/strategist.py` (prompt, JSON parsing, proposal checks exist).
@@ -95,7 +95,7 @@ Done when: sat 1 runs at full duty without faults and the next-build recommendat
    (what to build next, using Lane 3's table).
 Done when: one real Fable decision via Durable appears in `runs/receipts.jsonl` and in the Durable console.
 
-### Lane 5: Demo & Cloud
+### Lane 5: Demo & Cloud (Lokesh)
 1. Now: `swarm/statusd.py`: tiny HTTP server on port 8080, `GET /status` returns JSON built from
    `runs/` (tick, cash, NEV, phase, last 20 receipts). Reads files only; never calls metered endpoints.
 2. Azure Container App, one replica, running read-only: `swarm.main ingest` + `statusd`, logs as JSON
@@ -139,6 +139,6 @@ receipts, sat 1.
 
 ## Open items for the team (5 minutes, in chat)
 
-- Names against lanes. Suggested from current work: Sriram 1, Guha 2, Tikka 3; 4 and 5 to the other two.
+- ~~Names against lanes.~~ Assigned: Sriram 1, Guha 2, Tikka 3, Prajit 4, Lokesh 5. Swap in chat if needed, then update the table.
 - Durable API base URL and key: who has portal access?
 - Confirm the stage demo headline is NEV.
