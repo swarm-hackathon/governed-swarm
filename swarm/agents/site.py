@@ -15,6 +15,10 @@ IMPORT_MARKUP = 1.25  # catalog economy.company.earth_import_markup
 COMPUTE_SAT = {"name": "compute_sat_mk1", "frame": "frame_orbital",
                "modules": ["compute_cluster", "solar_array", "solar_array", "solar_array",
                            "radiator", "battery_bank"]}
+# Two solar power transmitters and one radiator. 11.6 t dry, 3 of 8 slots, self-powered.
+# Heat: 139 kW generated vs 258 kW rejected. Not yet built or flown.
+POWER_SAT = {"name": "power_sat_mk1", "frame": "frame_orbital",
+             "modules": ["solar_power_transmitter", "solar_power_transmitter", "radiator"]}
 KIT_LABEL = "compute-sat-1"
 
 BANNED = (ast.Lambda, ast.ClassDef, ast.Try, ast.With, ast.Global, ast.Nonlocal, ast.Delete,

@@ -12,7 +12,8 @@ from swarm.agents import site
 BASE = {"tick": 1, "health": 1.0, "edac_seu_count": 0, "repair_parts_needed_t": 0.0, "sel_latched": False,
         "collision_risk_pct": 0.0, "in_conjunction": False, "battery_pct": 0.9, "cme_eta_ticks": -1.0,
         "flare_active": False, "solar_flux": 1.0, "bus_temp_k": 295.0, "lox_ullage_kpa": 110.0,
-        "lh2_ullage_kpa": 110.0, "lch4_ullage_kpa": 110.0, "solar_dust_coat": 0.0, "auger_glaze_mm": 0.0}
+        "lh2_ullage_kpa": 110.0, "lch4_ullage_kpa": 110.0, "solar_dust_coat": 0.0, "auger_glaze_mm": 0.0,
+        "solar_gen_kw": 240.0, "nuclear_gen_kw": 0.0, "base_draw_kw": 6.0, "full_duty_draw_kw": 186.0}
 RANGES = {"duty_cycle": (0.0, 1.5), "heater_kw": (0.0, 150.0), "cryocooler_kw": (0.0, 120.0),
           "bakeout_kw": (0.0, 50.0), "eds_dust_sweep_kw": (0.0, 25.0), "drill_rpm": (-120.0, 180.0)}
 CASES = [
@@ -23,8 +24,11 @@ CASES = [
     ("in conjunction", {"in_conjunction": True}, lambda c: c.get("evade_conjunction")),
     ("CME inbound", {"cme_eta_ticks": 1.0}, lambda c: c["duty_cycle"] <= 0.15),
     ("flare", {"flare_active": True}, lambda c: c["duty_cycle"] <= 0.15),
-    ("low battery", {"battery_pct": 0.2}, lambda c: c["duty_cycle"] <= 0.10),
-    ("eclipse, half battery", {"battery_pct": 0.4, "solar_flux": 0.0}, lambda c: c["duty_cycle"] <= 0.35),
+    ("flat battery, weak sun", {"battery_pct": 0.0, "solar_gen_kw": 60.0}, lambda c: 0.2 < c["duty_cycle"] < 0.3),
+    ("flat battery, eclipse", {"battery_pct": 0.0, "solar_gen_kw": 0.0}, lambda c: c["duty_cycle"] == 0.0),
+    ("half battery, eclipse", {"battery_pct": 0.4, "solar_gen_kw": 0.0}, lambda c: c["duty_cycle"] == 0.35),
+    ("flat battery + cryo", {"battery_pct": 0.0, "lox_ullage_kpa": 240.0, "solar_gen_kw": 120.0},
+     lambda c: c["cryocooler_kw"] == 70.0 and c["duty_cycle"] < 0.25),
     ("cold bus", {"bus_temp_k": 230.0}, lambda c: c["heater_kw"] > 0 and c["coolant_loop"] == "stowed"),
     ("warm bus 340 K", {"bus_temp_k": 340.0}, lambda c: c["duty_cycle"] <= 0.60 and c["coolant_loop"] == "dual"),
     ("hot bus 361 K", {"bus_temp_k": 361.0}, lambda c: c["duty_cycle"] == 0.0),
