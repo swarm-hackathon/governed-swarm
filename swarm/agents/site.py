@@ -43,13 +43,20 @@ REFINERY_YARD = {"name": "yard_refinery", "frame": "frame_orbital",
                  "modules": ["shipyard_core", "processor", "solar_array", "solar_array", "radiator"]}
 # Mining rig: the only source of rare earths (Earth refused ore and refined metal at ticks 2850 and 2863,
 # and no player sells either). 12.6 t, all 6 slots of the mobile frame.
-# Power: 240 kW arrays at full sun vs about 130 kW with drill and refinery both running. The rim sites are
-# not always lit (catalog, tick 3327: shackleton_rim flux 0.46; malapert_ridge 0.0 with 24 ticks to
-# sunrise) and shackleton_rim sits at 210 K, below the 218 K freeze limit, so the rig carries a battery
-# (850 kWh) in place of the sensor suite. The site reports its own deposit grade once deployed.
+# Power: 240 kW arrays at full sun vs about 130 kW with drill and refinery both running.
+# Where it can live (catalog sampled every 2 ticks, ticks 3648-3678, plus tick 3327; lunar cycle 82 ticks):
+#   shackleton_rim  210 K, lit about 55 of 82 ticks at no more than 0.49 sun, then dark about 27. NOT HERE:
+#                   one 850 kWh battery holds a heater for about 10 ticks, then the bus falls below the
+#                   218 K freeze limit. It would need three batteries and the 12-slot static frame (18.4 t).
+#   malapert_ridge  220 K (2 K above freezing), dark about 32 ticks, sun up to 0.39 when lit.
+#   highland_basin  240 K, sun up to 0.97. Above the freeze limit even with a flat battery: first choice.
+#   mare_tranquillitatis 250 K, moon (equatorial) 240 K: also safe from freezing.
+# Assumes the catalog ambient temperature also holds at night (it did not change across the samples).
 MINING_RIG = {"name": "rare_rig_mk2", "frame": "frame_mobile",
               "modules": ["extractor", "processor", "solar_array", "solar_array", "radiator", "battery_bank"]}
 RIG_LABEL = "rare-rig-1"
+RIG_SITE = "highland_basin"      # see the table above; not shackleton_rim
+RIG_UNSAFE_SITES = ("shackleton_rim", "shackleton_crater")  # below the 218 K freeze limit when the battery is flat
 YARD_LABEL = "yard-1"
 BOM_FIELDS = {"fab_avionics_t": "avionics", "fab_parts_t": "structural_parts", "fab_rare_t": "refined_rare",
               "fab_semiconductors_t": "zero_g_semiconductors", "fab_thorium_t": "thorium_isotopes",
