@@ -64,6 +64,10 @@ CASES = [
      lambda c: c["duty_cycle"] <= 0.35 and c.get("evade_conjunction")),
     ("high risk, full battery", {"collision_risk_pct": 38.0}, lambda c: c["duty_cycle"] == 1.0),
     ("repair at 95%", {"health": 0.95, "repair_parts_needed_t": 0.2}, lambda c: c["auto_repair"]),
+    ("hot stage, lox stock at node", {"bus_temp_k": 350.0, "lox_ullage_kpa": 280.0, "fuel_lox_t": 3.0, "inv_lox": 5.0},
+     lambda c: "vent" not in c),
+    ("night, hot bus keeps radiators", {"battery_pct": 0.9, "solar_gen_kw": 0.0, "bus_temp_k": 320.0},
+     lambda c: c["duty_cycle"] == 0.0 and c["coolant_loop"] == "dual"),
     ("missing telemetry keys", None, lambda c: c["enabled"]),
 ]
 

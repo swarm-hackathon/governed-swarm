@@ -100,10 +100,12 @@ def step_site(telem, mem):
     #     cryocooler cannot win): vent that propellant on purpose rather than let pressure and heat build.
     #     Only a spent stage carries enough residual propellant for this to matter.
     if t_bus > 330.0 or batt < 0.2:
+        # The server drains node stock before tanks, so never vent while that stock exists (we would dump
+        # cargo and leave the tank overpressured); the 285 kPa relief valves remain the backstop.
         vent = {}
-        if telem.get("lox_ullage_kpa", 0.0) > 270.0 and telem.get("fuel_lox_t", 0.0) > 0.0:
+        if telem.get("lox_ullage_kpa", 0.0) > 270.0 and telem.get("fuel_lox_t", 0.0) > 0.0 and telem.get("inv_lox", 0.0) <= 0.0:
             vent["lox"] = telem.get("fuel_lox_t", 0.0)
-        if telem.get("lh2_ullage_kpa", 0.0) > 270.0 and telem.get("fuel_lh2_t", 0.0) > 0.0:
+        if telem.get("lh2_ullage_kpa", 0.0) > 270.0 and telem.get("fuel_lh2_t", 0.0) > 0.0 and telem.get("inv_lh2", 0.0) <= 0.0:
             vent["lh2"] = telem.get("fuel_lh2_t", 0.0)
         if len(vent) > 0:
             cmd["vent"] = vent
@@ -114,8 +116,9 @@ def step_site(telem, mem):
     dark = sun_kw >= 0.0 and sun_kw <= 1.0 and telem.get("nuclear_gen_kw", 0.0) <= 1.0
     if dark:
         cmd["duty_cycle"] = 0.0
-        cmd["coolant_loop"] = "stowed"
         cmd["heater_kw"] = 0.0
+        if t_bus < 280.0:
+            cmd["coolant_loop"] = "stowed"  # keep heat in; a hot bus keeps its radiators (and leak isolation)
         if t_bus < 242.0:
             cmd["heater_kw"] = clamp((245.0 - t_bus) * 3.0, 2.0, 60.0)
     # 5c. Fuel-cell fouling and a sticking gimbal have one-line fixes.

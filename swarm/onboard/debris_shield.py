@@ -65,10 +65,12 @@ def step_site(telem, mem):
         cmd["coolant_loop"] = "stowed"
     # 7. Spent stages: vent hot, overpressured tanks before they burst into more debris.
     if t_bus > 330.0 or batt < 0.2:
+        # The server drains node stock before tanks, so never vent while that stock exists (we would dump
+        # cargo and leave the tank overpressured); the 285 kPa relief valves remain the backstop.
         vent = {}
-        if telem.get("lox_ullage_kpa", 0.0) > 270.0 and telem.get("fuel_lox_t", 0.0) > 0.0:
+        if telem.get("lox_ullage_kpa", 0.0) > 270.0 and telem.get("fuel_lox_t", 0.0) > 0.0 and telem.get("inv_lox", 0.0) <= 0.0:
             vent["lox"] = telem.get("fuel_lox_t", 0.0)
-        if telem.get("lh2_ullage_kpa", 0.0) > 270.0 and telem.get("fuel_lh2_t", 0.0) > 0.0:
+        if telem.get("lh2_ullage_kpa", 0.0) > 270.0 and telem.get("fuel_lh2_t", 0.0) > 0.0 and telem.get("inv_lh2", 0.0) <= 0.0:
             vent["lh2"] = telem.get("fuel_lh2_t", 0.0)
         if len(vent) > 0:
             cmd["vent"] = vent
