@@ -198,8 +198,8 @@ def econ_context(get=None):
     import contextlib
     import io
     from swarm import econtable
-    e, cache = econtable.env(), {}
-    fetch = get or (lambda path: econtable.get(path, e))
+    e, cache, real_get = econtable.env(), {}, econtable.get
+    fetch = get or (lambda path: real_get(path, e))  # bind the real get before it is swapped below
 
     def cached(path, _e=None):
         if path not in cache:
