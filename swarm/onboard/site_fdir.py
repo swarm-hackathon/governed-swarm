@@ -60,10 +60,21 @@ def step_site(telem, mem):
         elif t_bus < 360.0:
             limit = 0.30
         cmd["duty_cycle"] = min(cmd["duty_cycle"], limit)
+    # 5b. Surface night (rim sites go dark for many ticks; ambient 210 K is below the 218 K freeze limit).
+    #     No sun at all: stop industry and spend the battery only on keeping the bus above 238 K, where
+    #     the battery starts to derate. Averaged orbital sunlight never reads zero, so orbit is unaffected.
+    sun_kw = telem.get("solar_gen_kw", -1.0)
+    dark = sun_kw >= 0.0 and sun_kw <= 1.0 and telem.get("nuclear_gen_kw", 0.0) <= 1.0
+    if dark:
+        cmd["duty_cycle"] = 0.0
+        cmd["coolant_loop"] = "stowed"
+        cmd["heater_kw"] = 0.0
+        if t_bus < 242.0:
+            cmd["heater_kw"] = clamp((245.0 - t_bus) * 3.0, 2.0, 60.0)
     # 6. Surface housekeeping (no effect in orbit): dust and auger glaze.
-    if telem.get("solar_dust_coat", 0.0) > 0.12 and batt > 0.50:
+    if telem.get("solar_dust_coat", 0.0) > 0.12 and batt > 0.50 and not dark:
         cmd["eds_dust_sweep_kw"] = 12.0
-    if telem.get("auger_glaze_mm", 0.0) > 0.8 and batt > 0.50:
+    if telem.get("auger_glaze_mm", 0.0) > 0.8 and batt > 0.50 and not dark:
         cmd["bakeout_kw"] = 20.0
         cmd["drill_rpm"] = -40.0
     # 7. Mining rig: dig rare earths wherever the site has a deposit, and refine once there is a batch
