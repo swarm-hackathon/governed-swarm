@@ -30,6 +30,8 @@ CASES = [
     ("cold bus", {"bus_temp_k": 230.0}, lambda c: c["heater_kw"] > 0 and c["coolant_loop"] == "stowed"),
     ("hot spent stage", {"bus_temp_k": 340.0, "lox_ullage_kpa": 280.0, "fuel_lox_t": 3.0},
      lambda c: c.get("vent", {}).get("lox") == 3.0),
+    ("hot stage, lox stock at node", {"bus_temp_k": 340.0, "lox_ullage_kpa": 280.0, "fuel_lox_t": 3.0, "inv_lox": 5.0},
+     lambda c: "vent" not in c),
     ("missing telemetry keys", None, lambda c: c["enabled"]),
 ]
 
