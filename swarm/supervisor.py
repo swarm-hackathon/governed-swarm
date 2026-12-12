@@ -20,8 +20,9 @@ class Supervisor:
         self.state = state
         self.spent = {}
 
-    def check(self, agent, action, est_cost=0.0, azimuth_limits=None, site_ready=None):
-        """site_ready: True once onboard site software is uploaded for the payload, False if not, None if unknown."""
+    def check(self, agent, action, est_cost=0.0, azimuth_limits=None, site_ready=None, vehicle_ready=None):
+        """site_ready: True once onboard site software is uploaded for the payload, False if not, None if unknown.
+        vehicle_ready: True once site autonomy (FDIR) is bound to the launching rocket itself, on the pad."""
         kind = action["kind"]
         cash = self.state.pulse.get("cash")
         rule, ok = "in_scope_and_budget", True
@@ -41,6 +42,9 @@ class Supervisor:
             rule, ok = "launch_without_payload", False
         elif kind == "launch_transit" and action.get("kits") and site_ready is not True:
             rule, ok = "payload_without_site_autonomy", False
+        elif kind == "launch_transit" and vehicle_ready is not True:
+            # Lifters 1 and 3 overheated in orbit (ticks 609, 4440): FDIR bound after arrival is too late.
+            rule, ok = "launch_without_vehicle_fdir", False
         elif kind == "spot_trade" and abs(action["delta_tonnes"]) > 500:
             rule, ok = "trade_size_cap", False
         if ok:
