@@ -107,8 +107,17 @@ CREATE TABLE IF NOT EXISTS plans (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   kind TEXT NOT NULL,            -- launch | actions
   params TEXT NOT NULL,
-  status TEXT NOT NULL,          -- pending | dispatched | done | failed | cancelled
+  status TEXT NOT NULL,          -- proposed | pending | dispatched | done | failed | cancelled | rejected | blocked
   not_before_tick INTEGER, created_at REAL NOT NULL, updated_at REAL NOT NULL, note TEXT
+);
+-- Single-writer lease: only the holder may POST actions. One row, renewed by the live daemon.
+CREATE TABLE IF NOT EXISTS writer_lease (
+  id INTEGER PRIMARY KEY CHECK (id = 1), owner TEXT NOT NULL, expires_at REAL NOT NULL
+);
+-- Every governor decision (allow / block) with the rule that fired.
+CREATE TABLE IF NOT EXISTS decisions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, tick INTEGER, role TEXT, intent TEXT, rule TEXT,
+  allowed INTEGER, detail TEXT, at REAL
 );
 CREATE TABLE IF NOT EXISTS alerts (
   id INTEGER PRIMARY KEY AUTOINCREMENT, tick INTEGER, severity TEXT, source TEXT, message TEXT, at REAL
@@ -127,6 +136,16 @@ CREATE TABLE IF NOT EXISTS outbox (
 );
 """
 
+# Added after the first release; applied with ALTER TABLE so existing databases keep working.
+PLAN_COLUMNS = {
+    "role": "TEXT",                 # manager | flight | economics | site (who proposed it)
+    "after_plan": "INTEGER",        # plan id whose receipts must all be ok before this one may dispatch
+    "est_cost_usd": "REAL",
+    "receipts_expected": "INTEGER",
+    "receipts_ok": "INTEGER DEFAULT 0",
+    "dispatched_tick": "INTEGER",
+}
+
 
 class Store:
     def __init__(self, path: Path | str):
@@ -138,6 +157,10 @@ class Store:
         self.lock = threading.RLock()
         with self.lock:
             self.conn.executescript(SCHEMA)
+            have = {r["name"] for r in self.conn.execute("PRAGMA table_info(plans)")}
+            for col, typ in PLAN_COLUMNS.items():
+                if col not in have:
+                    self.conn.execute(f"ALTER TABLE plans ADD COLUMN {col} {typ}")
 
     # ------------------------------------------------------------- cursor
     def cursor_state(self) -> tuple[int | None, int]:
@@ -288,13 +311,63 @@ class Store:
             )
 
     # -------------------------------------------------------------- plans
-    def add_plan(self, kind: str, params: dict, not_before_tick: int | None = None, note: str | None = None) -> int:
+    def add_plan(self, kind: str, params: dict, not_before_tick: int | None = None, note: str | None = None, *,
+                 role: str = "manager", after_plan: int | None = None, est_cost_usd: float = 0.0,
+                 status: str = "pending") -> int:
         with self.lock:
             c = self.conn.execute(
-                "INSERT INTO plans(kind, params, status, not_before_tick, created_at, updated_at, note) "
-                "VALUES (?,?,?,?,?,?,?)", (kind, json.dumps(params), "pending", not_before_tick, time.time(),
-                                           time.time(), note))
+                "INSERT INTO plans(kind, params, status, not_before_tick, created_at, updated_at, note, role, "
+                "after_plan, est_cost_usd) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (kind, json.dumps(params), status, not_before_tick, time.time(), time.time(), note, role,
+                 after_plan, est_cost_usd))
             return int(c.lastrowid)
+
+    def plan(self, plan_id: int) -> sqlite3.Row | None:
+        return self.conn.execute("SELECT * FROM plans WHERE id=?", (plan_id,)).fetchone()
+
+    def mark_dispatched(self, plan_id: int, tick: int | None, receipts_expected: int, note: str | None = None) -> None:
+        with self.lock:
+            self.conn.execute(
+                "UPDATE plans SET status='dispatched', dispatched_tick=?, receipts_expected=?, receipts_ok=0, "
+                "note=COALESCE(?, note), updated_at=? WHERE id=?",
+                (tick, receipts_expected, note, time.time(), plan_id))
+
+    def add_receipt(self, plan_id: int) -> tuple[int, int]:
+        with self.lock:
+            self.conn.execute("UPDATE plans SET receipts_ok=COALESCE(receipts_ok,0)+1, updated_at=? WHERE id=?",
+                              (time.time(), plan_id))
+            r = self.plan(plan_id)
+            return r["receipts_ok"], r["receipts_expected"] or 1
+
+    def decision(self, tick: int | None, role: str, intent: str, rule: str, allowed: bool, detail: dict) -> None:
+        with self.lock:
+            self.conn.execute("INSERT INTO decisions(tick, role, intent, rule, allowed, detail, at) "
+                              "VALUES (?,?,?,?,?,?,?)",
+                              (tick, role, intent, rule, int(allowed), json.dumps(detail), time.time()))
+
+    def lease_acquire(self, owner: str, ttl_s: float) -> bool:
+        """Take or renew the writer lease. False while another owner holds an unexpired one."""
+        now = time.time()
+        with self.lock:
+            self.conn.execute("BEGIN IMMEDIATE")
+            try:
+                r = self.conn.execute("SELECT owner, expires_at FROM writer_lease WHERE id=1").fetchone()
+                if r is not None and r["owner"] != owner and r["expires_at"] > now:
+                    return False
+                self.conn.execute("INSERT INTO writer_lease(id, owner, expires_at) VALUES (1,?,?) "
+                                  "ON CONFLICT(id) DO UPDATE SET owner=excluded.owner, expires_at=excluded.expires_at",
+                                  (owner, now + ttl_s))
+                return True
+            finally:
+                self.conn.execute("COMMIT")
+
+    def lease_release(self, owner: str) -> None:
+        with self.lock:
+            self.conn.execute("DELETE FROM writer_lease WHERE id=1 AND owner=?", (owner,))
+
+    def lease_holder(self) -> str | None:
+        r = self.conn.execute("SELECT owner, expires_at FROM writer_lease WHERE id=1").fetchone()
+        return r["owner"] if r is not None and r["expires_at"] > time.time() else None
 
     def pending_plans(self) -> list[sqlite3.Row]:
         return self.conn.execute("SELECT * FROM plans WHERE status='pending' ORDER BY id").fetchall()

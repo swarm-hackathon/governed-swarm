@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import socket
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -28,6 +29,10 @@ class Config:
     base_url: str
     db_path: Path
     live: bool  # control daemon may POST actions only when True
+    cash_floor: float = 1_000_000.0  # governor blocks any plan that would take cash below this
+    writer_id: str = ""              # identity for the single-writer lease
+    strategist_model: str = "claude-fable-5-2"
+    durable_api_url: str = ""        # when set, Claude calls are routed through the Durable API
 
     @property
     def ws_url(self) -> str:
@@ -46,4 +51,8 @@ def load() -> Config:
         base_url=os.environ.get("SPACERACE_API_URL", "https://space-race.durableintel.com").rstrip("/"),
         db_path=db,
         live=os.environ.get("GROUNDSEG_LIVE", "0") == "1",
+        cash_floor=float(os.environ.get("GROUNDSEG_CASH_FLOOR", "1000000")),
+        writer_id=os.environ.get("GROUNDSEG_WRITER_ID") or f"{socket.gethostname()}:{os.getpid()}",
+        strategist_model=os.environ.get("GROUNDSEG_STRATEGIST_MODEL", "claude-fable-5-2"),
+        durable_api_url=os.environ.get("DURABLE_API_URL", "").rstrip("/"),
     )
