@@ -80,7 +80,7 @@ class Supervisor:
         elif est_cost > 0 and (RUNS / "HOLD").exists():
             # Treasury guard (swarm/treasury.py) froze paid actions: cash floor or fast value loss.
             rule, ok = "treasury_hold", False
-        elif cash is not None and cash - est_cost < CASH_RESERVE:
+        elif est_cost > 0 and cash is not None and cash - est_cost < CASH_RESERVE:  # $0 actions never touch the reserve
             rule, ok = "cash_reserve", False
         elif kind == "launch_transit" and action.get("weather_override"):
             rule, ok = "no_weather_override", False
