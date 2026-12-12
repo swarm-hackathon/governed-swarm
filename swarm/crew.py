@@ -147,6 +147,9 @@ def context(api, st):
         "open_rfps": [(r.get("id"), r.get("kind"), r.get("payout"), r.get("bid_deadline_tick")) for r in rfps],
         "recent_comms": [(m.get("sender_id"), m.get("topic"), str(m.get("body"))[:200]) for m in comms],
         "team_ideas": ideas_f.read_text().splitlines()[-10:] if ideas_f.exists() else [],
+        # Lokesh's read-only scouts (swarm/scouts.py) write their top finds here
+        "scout_opportunities": (json.loads((RUNS / "opportunities.json").read_text())
+                                if (RUNS / "opportunities.json").exists() else [])[:8] if True else [],
         "last_cycle": [{k: r.get(k) for k in ("kind", "idea", "result", "sent", "blocked")} for r in last],
         "assets_in_space": [{k: a.get(k) for k in ("label", "node_id", "health")} for a in treasury._assets()],
     }
