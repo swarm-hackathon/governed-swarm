@@ -3,7 +3,7 @@ import hashlib
 from swarm import sim
 from swarm.agents.industry import ASM
 
-DEST = "leo_return"
+DEST = "leo_freeflyer"  # 28.5 deg, reached directly from our 0.2 deg pad at az ~61.5; debris risk 2.0% vs 19.8% leo_equatorial, 12.3% leo_return
 
 
 def program():
