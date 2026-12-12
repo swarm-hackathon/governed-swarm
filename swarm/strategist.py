@@ -2,6 +2,7 @@
 
     advice = strategist.advise({"kind": "failure", "phase": "launch", "failure": "...", "telemetry": pulse})
     advice = strategist.advise({"kind": "next_mission", "econ_table": {...}, "telemetry": pulse})
+    advice = strategist.next_mission()   # same, with Lane 3's econtable filled in (free endpoints only)
 
 Returns {"decision", "rationale", "proposals", "reason", "wait_ticks", "model", "path", "request_id"}.
   decision   failure:      retry | wait | stop
@@ -15,7 +16,7 @@ that fails. Every call writes one line to runs/receipts.jsonl saying which path 
 the safe decision (stop / hold); this function never raises and is never called from a flight loop.
 
     python -m swarm.strategist failure launch "weather hold"     # one real call, prints the advice
-    python -m swarm.strategist next_mission
+    python -m swarm.strategist next_mission        # one real call with the econ table
 """
 import json
 import os
@@ -191,9 +192,57 @@ def advise(context, call=_call):
     return advice
 
 
+def econ_context(get=None):
+    """Lane 3's econtable as strategist input. Free endpoints only (catalog, market macro, whoami); never
+    company state or telemetry. `get(path)` can be stubbed for tests; econtable.py itself is not edited."""
+    import contextlib
+    import io
+    from swarm import econtable
+    e, cache = econtable.env(), {}
+    fetch = get or (lambda path: econtable.get(path, e))
+
+    def cached(path, _e=None):
+        if path not in cache:
+            cache[path] = fetch(path)
+        return cache[path]
+
+    orig, econtable.get = econtable.get, cached  # main() calls econtable.get; reuse one fetch per endpoint
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf):
+            econtable.main()
+    finally:
+        econtable.get = orig
+    who = cached("/v1/company/whoami")
+    return {"tick": who["tick"], "cash_usd": who["cash_usd"], "ticks_left": econtable.MATCH_TICKS - who["tick"],
+            "cash_floor_usd": econtable.CASH_FLOOR,
+            "revenue_so_far_usd": {"power": who.get("beamed_power_revenue_usd"),
+                                   "compute": who.get("orbital_compute_revenue_usd")},
+            "table": buf.getvalue()}
+
+
+def next_mission(extra=None, call=_call, get=None):
+    """Between missions: econ table in, build | hold out. Never raises; if the table fails, asks without it.
+
+        advice = strategist.next_mission({"last_mission": "m2", "result": "power_sat_3 deployed"})
+    """
+    ctx = {"kind": "next_mission"}
+    try:
+        econ = econ_context(get)
+        ctx.update(econ_table=econ, telemetry={"tick": econ["tick"], "cash": econ["cash_usd"]})
+    except Exception as ex:  # a missing table must not block the advice
+        ctx["econ_error"] = "%s: %s" % (type(ex).__name__, str(ex)[:160])
+    ctx.update(extra or {})
+    ctx["kind"] = "next_mission"
+    return advise(ctx, call=call)
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
     ctx = {"kind": args[0] if args else "next_mission"}
+    if ctx["kind"] == "next_mission":
+        print(json.dumps(next_mission(), indent=1))
+        sys.exit()
     if ctx["kind"] == "failure":
         ctx.update(phase=args[1] if len(args) > 1 else "launch", failure=args[2] if len(args) > 2 else "unknown")
     print(json.dumps(advise(ctx), indent=1))
