@@ -1,5 +1,7 @@
 # Durable Dudes — Space Race Ground Segment
 
+> Current state, going-live checklist and open work: see [HANDOFF.md](HANDOFF.md).
+
 Our standalone Ground Segment for Space Race v18.4. It talks to the raw REST and WebSocket API.
 The hosted `/mcp` is used only for docs and inspection, never for live operations.
 
