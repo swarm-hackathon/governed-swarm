@@ -193,7 +193,9 @@ def test_keeper_never_scraps_an_asset_it_cannot_see():
                       {"assembly_id": "asm-2", "label": "station-2", "node_id": "farside_relay", "link_tier": "occluded_blackout"}]
     assert keeper.plan(out_of_contact, 100, "fdir_x", {}) == []
     wreck = [{"assembly_id": "asm-3", "label": "station-3", "node_id": "leo_return", "health": 0.02}]
-    assert [a["kind"] for a, _, _ in keeper.plan(wreck, 100, "fdir_x", {})] == ["scrap_assembly"]
+    memo = {}  # a wreck is scrapped only after a numeric low reading on 2 consecutive pulses (#60)
+    assert "scrap_assembly" not in [a["kind"] for a, _, _ in keeper.plan(wreck, 100, "fdir_x", memo)]
+    assert [a["kind"] for a, _, _ in keeper.plan(wreck, 101, "fdir_x", memo)] == ["scrap_assembly"]
 
 
 def test_cash_reserve_does_not_block_free_actions(gov):
