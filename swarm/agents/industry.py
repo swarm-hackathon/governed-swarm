@@ -5,9 +5,12 @@ LOAD = {"lox_tonnes": 414.07, "lch4_tonnes": 90.2, "lh2_tonnes": 15.73}
 
 
 def buy_fuel(spot, port_mult):
-    """(action, estimated cost) pairs. 1.07 ask spread plus 1.15 headroom for market impact."""
+    """(action, estimated cost) pairs. 1.07 ask spread plus 1.15 headroom for market impact.
+    Also buys the launch cargo (flight.cargo_to_fly) so it is on the pad when the rocket leaves."""
+    from swarm.agents import flight
+    buy = dict(BUY, **flight.cargo_to_fly())
     return [({"kind": "spot_trade", "node_id": "earth", "commodity": c, "delta_tonnes": t},
-             spot[c] * t * port_mult * 1.07 * 1.15) for c, t in BUY.items()]
+             spot.get(c, 5000.0) * t * port_mult * 1.07 * 1.15) for c, t in buy.items()]
 
 
 def refuel(asm=ASM):

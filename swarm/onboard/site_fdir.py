@@ -11,7 +11,7 @@ def step_site(telem, mem):
         "cryocooler_kw": 0.0,
         "coolant_loop": "dual",
         "edac_scrub": telem.get("edac_seu_count", 0) > 0,
-        "auto_repair": health < 0.92 and telem.get("repair_parts_needed_t", 0.0) > 0.0,
+        "auto_repair": health < 0.97 and telem.get("repair_parts_needed_t", 0.0) > 0.0,
     }
     if cmd["auto_repair"]:
         cmd["repair_kw"] = 12.0
@@ -73,6 +73,10 @@ def step_site(telem, mem):
         if batt > 0.25:
             floor = 0.35
         cmd["duty_cycle"] = max(carry, floor)
+    # 4a. High debris risk: every evasion burn needs power. Below 40% battery cap the load at 0.35 so the
+    #     battery refills and no evasion browns out (the Debris Shield stand: 72/72 ticks at ~38% risk).
+    if telem.get("collision_risk_pct", 0.0) > 20.0 and batt < 0.40:
+        cmd["duty_cycle"] = min(cmd["duty_cycle"], 0.35)
     # 5. Thermal envelope 245..335 K (freeze damage < 218 K, runaway damage > 395 K).
     #    Above 300 K, run no more load than the radiators can reject, and taper from 324 K so the bus never
     #    reaches the hard limits below. lifter-3 arrived at 391 K with nothing throttling it.

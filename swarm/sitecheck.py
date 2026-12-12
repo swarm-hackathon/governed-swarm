@@ -60,6 +60,10 @@ CASES = [
     ("cool tanks never vent", {"lox_ullage_kpa": 280.0, "fuel_lox_t": 3.0}, lambda c: "vent" not in c),
     ("flare scrubs memory", {"flare_active": True}, lambda c: c["edac_scrub"]),
     ("repair power", {"health": 0.8, "repair_parts_needed_t": 0.5}, lambda c: c.get("repair_kw") == 12.0),
+    ("high risk, low battery reserve", {"collision_risk_pct": 38.0, "battery_pct": 0.35, "solar_gen_kw": 240.0},
+     lambda c: c["duty_cycle"] <= 0.35 and c.get("evade_conjunction")),
+    ("high risk, full battery", {"collision_risk_pct": 38.0}, lambda c: c["duty_cycle"] == 1.0),
+    ("repair at 95%", {"health": 0.95, "repair_parts_needed_t": 0.2}, lambda c: c["auto_repair"]),
     ("missing telemetry keys", None, lambda c: c["enabled"]),
 ]
 
