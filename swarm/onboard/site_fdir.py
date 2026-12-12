@@ -66,4 +66,10 @@ def step_site(telem, mem):
     if telem.get("auger_glaze_mm", 0.0) > 0.8 and batt > 0.50:
         cmd["bakeout_kw"] = 20.0
         cmd["drill_rpm"] = -40.0
+    # 7. Mining rig: dig rare earths wherever the site has a deposit, and refine once there is a batch
+    #    (1.6 t of ore) in the hopper. Never triggers in orbit: both readings are absent or zero there.
+    if telem.get("dep_rare_earths", 0.0) > 0.0:
+        cmd["extract_target"] = "rare_earths"
+    if telem.get("inv_rare_earths", 0.0) >= 1.6:
+        cmd["recipe"] = "refine_rare_earths"
     return cmd

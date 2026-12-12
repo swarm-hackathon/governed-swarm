@@ -41,6 +41,13 @@ SHIPYARD = {"name": "yard_mk1", "frame": "frame_orbital",
 # and silicon. 13.1 t. Power: 240 kW arrays (158 kW in LEO) vs about 113 kW. Heat: about 106 vs 196 kW.
 REFINERY_YARD = {"name": "yard_refinery", "frame": "frame_orbital",
                  "modules": ["shipyard_core", "processor", "solar_array", "solar_array", "radiator"]}
+# Mining rig: the only source of rare earths (Earth refused ore and refined metal at ticks 2850 and 2863,
+# and no player sells either). 11.4 t, which is inside the 11.6 t the flight stand proved, and 6 of 6 slots.
+# Power: 240 kW arrays vs about 130 kW with drill and refinery both running. Heat: about 112 vs 184 kW.
+# No battery: it must sit in near-constant sunlight (shackleton_rim, malapert_ridge, or an asteroid).
+MINING_RIG = {"name": "rare_rig_mk1", "frame": "frame_mobile",
+              "modules": ["extractor", "processor", "solar_array", "solar_array", "radiator", "sensor_suite"]}
+RIG_LABEL = "rare-rig-1"
 YARD_LABEL = "yard-1"
 BOM_FIELDS = {"fab_avionics_t": "avionics", "fab_parts_t": "structural_parts", "fab_rare_t": "refined_rare",
               "fab_semiconductors_t": "zero_g_semiconductors", "fab_thorium_t": "thorium_isotopes",
@@ -164,3 +171,32 @@ def fabricate(node_id, bp, label):
     return [({"kind": "register_blueprint", **bp}, 0.0),
             ({"kind": "build_assembly", "blueprint_id": bp["name"], "node_id": node_id,
               "use_local_fabrication": True, "label": label}, 0.0)]
+
+
+def build_rig_kit(spaceport_id, est_cost):
+    return build_yard_kit(spaceport_id, est_cost, MINING_RIG)[:1] + [
+        ({"kind": "build_assembly", "blueprint_id": MINING_RIG["name"], "node_id": spaceport_id,
+          "packed": True, "label": RIG_LABEL}, est_cost)]
+
+
+def deploy_rig():
+    return [({"kind": "deploy_kit", "kit_id": RIG_LABEL, "label": RIG_LABEL}, 0.0)]
+
+
+def survey(assembly_id, body_id, lat_deg, lon_deg, radius_deg=12.0):
+    """Scan a 5x5 grid of cells around a point with the rig's sensor suite; results arrive as recon_geoscan."""
+    return [({"kind": "scan_surface_swathe", "assembly_id": assembly_id, "body_id": body_id,
+              "center_lat_deg": lat_deg, "center_lon_deg": lon_deg, "radius_deg": radius_deg}, 0.0)]
+
+
+def start_mining(assembly_id):
+    """Bind FDIR first (it also picks the dig target and refining recipe onboard), then switch on."""
+    name, _ = program()
+    return [({"kind": "bind_site_autonomy", "assembly_id": assembly_id, "program_id": name}, 0.0),
+            ({"kind": "set_policy", "assembly_id": assembly_id, "enabled": True, "duty_cycle": 1.0,
+              "extract_target": "rare_earths", "recipe": "refine_rare_earths"}, 0.0)]
+
+
+def sell_refined(node_id, tonnes, limit_price, ttl_ticks=240):
+    return [({"kind": "post_market_order", "node_id": node_id, "commodity": "refined_rare", "side": "sell",
+              "limit_price": limit_price, "quantity": tonnes, "ttl_ticks": ttl_ticks}, 0.0)]

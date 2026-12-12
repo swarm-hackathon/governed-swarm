@@ -34,6 +34,13 @@ CASES = [
     ("hot bus 361 K", {"bus_temp_k": 361.0}, lambda c: c["duty_cycle"] == 0.0),
     ("cryo overpressure", {"lh2_ullage_kpa": 260.0}, lambda c: c["cryocooler_kw"] > 0),
     ("damaged, parts needed", {"health": 0.8, "repair_parts_needed_t": 0.5}, lambda c: c["auto_repair"]),
+    ("orbit: no mining commands", {}, lambda c: "extract_target" not in c and "recipe" not in c),
+    ("rig on a rare-earth deposit", {"dep_rare_earths": 0.03},
+     lambda c: c.get("extract_target") == "rare_earths" and "recipe" not in c),
+    ("rig with a batch of ore", {"dep_rare_earths": 0.03, "inv_rare_earths": 2.0},
+     lambda c: c.get("extract_target") == "rare_earths" and c.get("recipe") == "refine_rare_earths"),
+    ("rig, glazed auger", {"dep_rare_earths": 0.03, "auger_glaze_mm": 1.2},
+     lambda c: c.get("bakeout_kw", 0) > 0 and c.get("drill_rpm", 0) < 0),
     ("missing telemetry keys", None, lambda c: c["enabled"]),
 ]
 
