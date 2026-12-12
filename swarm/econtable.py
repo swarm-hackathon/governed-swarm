@@ -22,6 +22,7 @@ MATCH_TICKS = 10080
 CASH_FLOOR = 1_000_000          # swarm/supervisor.py CASH_RESERVE
 ROCKET_AND_FUEL = 435_000       # upper estimate: lifter 308.6k + propellant 126k (not yet server-confirmed)
 LIFT_T = 13.5                   # starter lifter payload from the catalog blueprint; kits plus cargo
+TANKER_T = 20.0                 # propellant cargo per tanker flight; PR 19 puts the no-margin limit at 24.7 t
 TICKS_TO_ORBIT = 60             # build, fuel, weather hold, ascent, deploy: a guess until mission 2 has flown
 # node: (sunlit fraction, power coupling) from PHYSICS_SPEC section 5; sunlit is the low end of the range
 ORBITS = {"leo_return": (0.66, 0.62), "leo_equatorial": (0.66, 0.62), "sso_polar": (0.88, 0.88),
@@ -115,6 +116,26 @@ def main():
         print("  %-7.3f %12.3f %14.4f %16s %16s" % (grade, ore, ref, f"{ref * bid:,.0f}", f"{ref * earth:,.0f}"))
     print("  The refined metal only earns once it is at a market: the $%s bid is at leo_freeflyer, Earth pays on "
           "reentry. Used ourselves, 0.4 t + 0.45 t semis feeds one 420 kW transmitter." % f"{bid:,.0f}")
+
+    # --- What it costs to get the rig there. The rig has no engine, so the lifter's upper stage carries it
+    # all the way and must be refuelled in LEO from tanker flights (refuel_assembly loads from node cargo).
+    # Stage: 9.99 t dry, hydrolox 455 s, 110 t tanks; it reaches LEO with about 12.5 t left under 11.6 t (PR 19).
+    pad_spot = cat["spot_prices_by_hub"].get(who["home_spaceport_id"], cat["spot_prices_earth"])
+    lox, lh2 = pad_spot["lox"] * 1.07, pad_spot["lh2"] * 1.07
+    usd_per_t_prop = 0.857 * lox + 0.143 * lh2
+    print("  Delivery (upper stage refuelled in LEO, %.0f t of propellant per tanker flight):" % TANKER_T)
+    print("  %-42s %8s %9s %8s %11s" % ("leg, delta-v source", "dv m/s", "prop t", "tankers", "mission $"))
+    for label, dv in (("LEO -> lunar rim, textbook direct landing", 5900.0),
+                      ("LEO -> lunar rim, team Lambert solver", 9088.0),
+                      ("LEO -> nea_itokawa, solver (about 900 ticks)", 7349.0),
+                      ("LEO -> lunar orbit only, solver", 7372.0)):
+        dry = 9.99 + rig_t
+        prop = dry * (math.exp(dv / (455.0 * 9.80665)) - 1.0)
+        tankers = max(0, math.ceil((prop - 12.5) / TANKER_T))
+        cost = rig_usd + (1 + tankers) * ROCKET_AND_FUEL + max(0.0, prop - 12.5) * usd_per_t_prop
+        fits = "" if prop <= 110.0 else "  NOT POSSIBLE: exceeds the stage's 110 t tanks"
+        print("  %-42s %8.0f %9.1f %8d %11s%s" % (label, dv, prop, tankers, f"{cost:,.0f}", fits))
+    print("  No leg above brings refined metal back: the solver gives about 8.0 km/s from the lunar rim to LEO.")
 
     # --- Shipyard route. Satellites cannot be bought on Earth (receipt at tick 2524), so every route is:
     # fly a yard kit plus fabrication inputs to orbit, deploy the yard, fabricate the satellite there.
