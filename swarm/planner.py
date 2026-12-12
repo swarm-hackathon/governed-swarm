@@ -5,7 +5,7 @@ Mission 2: build a power satellite kit and a replacement rocket, launch the kit,
 bind site autonomy. Each phase's proposals are built when the phase starts, because later phases
 need ids the sim returned for earlier ones (the rocket, the deployed satellite)."""
 import asyncio
-from swarm import receipts
+from swarm import receipts, replan
 from swarm.agents import flight, industry, navigation, site
 
 MISSION = "m2"
@@ -31,16 +31,20 @@ class Planner:
         # (name, agent, proposals(), state key that stores the sim's created_id, or None)
         return lim, [
             ("site_software", "site", site.upload, None),
-            ("build_kit", "site", lambda: site.build_kit(port["id"], kit_cost), None),
+            # One batch per dependent step: order inside a batch is not guaranteed (hard rule 6).
+            ("register_payload", "site", lambda: site.build_kit(port["id"], kit_cost)[:1], None),
+            ("build_kit", "site", lambda: site.build_kit(port["id"], kit_cost)[1:], None),
             ("build_rocket", "industry",
              lambda: industry.build_rocket(port["id"], rocket_cost, port["manufacturing_cost_mult"]), "rocket_id"),
             ("buy_fuel", "industry", lambda: industry.buy_fuel(spot, port["propellant_cost_mult"]), None),
             ("refuel", "industry", lambda: industry.refuel(rocket()), None),
-            ("flight_software", "flight", lambda: flight.upload(rocket()), None),
+            ("flight_software", "flight", lambda: flight.upload(rocket())[:1], None),
+            ("bind_flight", "flight", lambda: flight.upload(rocket())[1:], None),
             ("launch", "flight", lambda: flight.launch(az, rocket(), [site.KIT_LABEL]), None),
             ("arrival", None, rocket, None),
             ("deploy", "site", site.deploy, "sat_id"),
-            ("bind_site", "site", lambda: site.bind_and_enable(sat()), None),
+            ("bind_site", "site", lambda: site.bind_and_enable(sat())[:1], None),
+            ("enable_site", "site", lambda: site.bind_and_enable(sat())[1:], None),
         ]
 
     def arrived(self, asm):
@@ -104,4 +108,12 @@ class Planner:
 
     def on_failure(self, phase, why):
         receipts.write("planner", {"phase": phase}, why, False)
-        print("STOPPED at %s: %s" % (phase, why))
+        advice = replan.advise(phase, why, self.state.pulse)
+        # Advisory only: the decision is logged; a retry happens on the next run with a new attempt key.
+        receipts.write("replanner", {"phase": phase, "decision": advice["decision"],
+                                     "wait_ticks": advice["wait_ticks"]},
+                       advice["reason"], advice["decision"] != "stop",
+                       {"model": advice["model"], "tick": self.state.pulse.get("tick")})
+        print("STOPPED at %s: %s\n  re-planner (%s): %s, %s" % (
+            phase, why, advice["model"], advice["decision"], advice["reason"]))
+        return advice
