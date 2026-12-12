@@ -16,14 +16,25 @@ def _kinds(todo):
     return [(a["kind"], a["assembly_id"]) for a, _, _ in todo]
 
 
-def test_wreck_is_scrapped_with_a_reason():
-    todo = keeper.plan([_asm("asm-1", "beam-station-1", 0.02)], 5000, "fdir_x", {})
+def test_wreck_is_scrapped_only_after_two_low_pulses():
+    memo = {}
+    assert keeper.plan([_asm("asm-1", "beam-station-1", 0.02)], 5000, "fdir_x", memo) == []
+    todo = keeper.plan([_asm("asm-1", "beam-station-1", 0.02)], 5008, "fdir_x", memo)
     assert _kinds(todo) == [("scrap_assembly", "asm-1")]
     assert todo[0][2]  # scrap evidence for the supervisor
 
 
+def test_a_recovered_reading_resets_the_scrap_count():
+    memo = {}
+    keeper.plan([_asm("asm-1", "s1", 0.02)], 5000, "fdir_x", memo)
+    keeper.plan([_asm("asm-1", "s1", 0.80)], 5008, "fdir_x", memo)
+    assert ("scrap_assembly", "asm-1") not in _kinds(keeper.plan([_asm("asm-1", "s1", 0.02)], 5016, "fdir_x", memo))
+
+
 def test_worn_spent_rocket_is_scrapped_healthy_one_is_kept_and_bound():
-    todo = keeper.plan([_asm("asm-2", "lifter-4", 0.4), _asm("asm-3", "lifter-5", 0.95)], 5000, "fdir_x", {})
+    memo = {}
+    keeper.plan([_asm("asm-2", "lifter-4", 0.4)], 4990, "fdir_x", memo)
+    todo = keeper.plan([_asm("asm-2", "lifter-4", 0.4), _asm("asm-3", "lifter-5", 0.95)], 5000, "fdir_x", memo)
     assert ("scrap_assembly", "asm-2") in _kinds(todo)
     assert ("bind_site_autonomy", "asm-3") in _kinds(todo)
     assert ("set_policy", "asm-3") not in _kinds(todo)  # rockets are not switched on as stations

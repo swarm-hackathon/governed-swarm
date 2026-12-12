@@ -52,14 +52,20 @@ def plan(assemblies, tick, program, memo):
             # occluded_blackout sends nothing; protocol 5.3). Unknown is never a wreck: do nothing.
             continue
         name = a.get("label") or aid
+        why = None
         if health <= WRECK_HEALTH:
             why = "%s is a wreck (health %.0f%%): scrap it into metal before it shatters into debris" % (name, health * 100)
-            out.append(({"kind": "scrap_assembly", "assembly_id": aid}, why, why))
-            continue
-        if is_stage(a) and health < SPENT_STAGE_HEALTH:
+        elif is_stage(a) and health < SPENT_STAGE_HEALTH:
             why = "spent rocket %s is down to %.0f%% health: scrap it while it still yields parts" % (name, health * 100)
-            out.append(({"kind": "scrap_assembly", "assembly_id": aid}, why, why))
+        if why:
+            # Scrapping is irreversible: it needs a numeric low reading on two consecutive pulses.
+            first = memo.get("low:" + aid)
+            if first is not None and first < tick:
+                out.append(({"kind": "scrap_assembly", "assembly_id": aid}, why + " (low on 2 pulses)", why))
+            else:
+                memo["low:" + aid] = tick
             continue
+        memo.pop("low:" + aid, None)
         if memo.get("bound:" + aid) != program:
             out.append(({"kind": "bind_site_autonomy", "assembly_id": aid, "program_id": program},
                         "%s is not on the current onboard program %s" % (name, program), None))
