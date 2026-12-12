@@ -11,7 +11,7 @@ Returns {"decision", "rationale", "proposals", "reason", "wait_ticks", "model", 
              planner must still pass each one through Supervisor.check before anything is sent.
   reason / wait_ticks mirror swarm/replan.py, so the planner can swap replan.advise for this.
 
-Routing: the Durable API when DURABLE_API_URL and DURABLE_API_KEY are set, then direct Anthropic if
+Routing: the Durable proxy when DURABLE_API_URL, DURABLE_API_KEY and DURABLE_PROJECT are set, then direct Anthropic if
 that fails. Every call writes one line to runs/receipts.jsonl saying which path ran. Any error returns
 the safe decision (stop / hold); this function never raises and is never called from a flight loop.
 
@@ -88,11 +88,32 @@ def _paths():
     """(name, client kwargs) in the order to try."""
     out = []
     url, key = os.environ.get("DURABLE_API_URL", "").rstrip("/"), os.environ.get("DURABLE_API_KEY")
-    if url and key:
-        out.append(("durable", {"base_url": url, "api_key": key}))
+    project = os.environ.get("DURABLE_PROJECT")
+    if url and key and project:
+        out.append(("durable", durable_kwargs(url, key, project)))
     if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"):
         out.append(("anthropic", {}))
     return out
+
+
+PROXY = "/v1/proxy/anthropic"
+
+
+def durable_kwargs(url, key, project, transport=None):
+    """Client kwargs for the Durable Rung 0 proxy (spec: <url>/v1/openapi.json, operation
+    proxyAnthropicMessages): POST <url>/v1/proxy/anthropic/messages with "Authorization: Bearer dik_..."
+    and the required DI-Project header. BYOK: the SDK still sends ANTHROPIC_API_KEY as x-api-key for the
+    upstream call. The SDK appends /v1/messages to base_url, so a request hook maps that onto the proxy path."""
+    import httpx
+    root = url[:-3] if url.endswith("/v1") else url
+
+    def to_proxy(request):
+        if request.url.path.startswith(PROXY + "/v1/"):
+            request.url = request.url.copy_with(path=PROXY + request.url.path[len(PROXY) + 3:])
+
+    client = httpx.Client(timeout=90, transport=transport, event_hooks={"request": [to_proxy]})
+    return {"base_url": root + PROXY, "auth_token": key, "api_key": os.environ.get("ANTHROPIC_API_KEY"), "default_headers": {"DI-Project": project, "DI-Mode": "enforce"},
+            "http_client": client}
 
 
 def _call(path, client_kw, user):
@@ -176,7 +197,7 @@ def advise(context, call=_call):
         except Exception as e:  # advice must never break the mission loop
             errors.append("%s: %s: %s" % (path, type(e).__name__, str(e)[:160]))
     if advice is None:
-        why = "; ".join(errors) or "no DURABLE_API_URL/DURABLE_API_KEY or ANTHROPIC_API_KEY set"
+        why = "; ".join(errors) or "no DURABLE_API_URL/DURABLE_API_KEY/DURABLE_PROJECT or ANTHROPIC_API_KEY set"
         advice = {"decision": SAFE[kind], "rationale": "strategist unavailable: " + why,
                   "wait_ticks": 0, "proposals": []}
     advice.update(reason=advice["rationale"], model=meta.get("model"), path=ran,
