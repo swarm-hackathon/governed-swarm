@@ -28,7 +28,7 @@ THINK_EVERY = int(os.environ.get("THINK_EVERY", "40"))      # ticks between cycl
 AUTO_USD = float(os.environ.get("THINK_AUTO_USD", "10000"))  # per action, sent without asking
 LOOP_USD = float(os.environ.get("THINK_LOOP_USD", "25000"))  # per process, sent without asking
 AUTO_KINDS = {"post_market_order", "cancel_market_order", "spot_trade", "register_blueprint", "set_policy",
-              "bind_site_autonomy"}
+              "bind_site_autonomy", "publish_service_listing"}  # accept_p2p_contract and send_comms go to the team
 FREE = ("/v1/rfps", "/v1/p2p/listings", "/v1/comms")
 
 QUESTION = """Periodic review (not a failure, not the end of a mission). Look at everything below and decide:
