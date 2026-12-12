@@ -1,6 +1,6 @@
-"""Local governance: what the Durable control plane would hold, kept on our own disk.
+"""Local governance: rules, action gate, traces and checkpoints, all kept on our own disk.
 
-Nothing here calls Durable. The swarm runs at full quality without it:
+No hosted control plane is involved:
 - Rules: the supervisor's hard rules, in their own words (RULES below). swarm/supervisor.py enforces them
   before every action and writes a receipt for every allow and every block.
 - Action gate: Supervisor.check() runs before Planner sends anything; only the planner sends actions.
@@ -9,8 +9,7 @@ Nothing here calls Durable. The swarm runs at full quality without it:
   the sim's own action_receipt says ok; a restart skips sealed phases and resends an unsealed phase with
   the same idempotency key, so the sim deduplicates it.
 
-Durable is a config switch (LLM_BACKEND=durable plus DURABLE_API_URL/KEY/PROJECT); the default is direct
-Anthropic. `python -m swarm.governance` prints the summary that /status serves.
+Model calls go to Claude directly (LLM_BACKEND=anthropic, default) or Claude on Azure Foundry (azure). `python -m swarm.governance` prints the summary that /status serves.
 """
 import json
 import os
@@ -42,7 +41,7 @@ PROCESS_RULES = [
 def backend():
     """Which model path the strategist tries first."""
     b = os.environ.get("LLM_BACKEND", "anthropic").strip().lower() or "anthropic"
-    return b if b in ("anthropic", "durable") else "anthropic"
+    return b if b in ("anthropic", "azure") else "anthropic"
 
 
 def _receipts(path=None):
@@ -83,7 +82,6 @@ def summary(receipts_path=None, db=None, recent=10):
     denied = Counter(r.get("rule") for r in gate if not r.get("allowed"))
     return {
         "backend": backend(),
-        "durable": "off (local governance)" if backend() != "durable" else "on",
         "rules": RULES,
         "process_rules": PROCESS_RULES,
         "gate": {"allowed": sum(1 for r in gate if r.get("allowed")), "denied": sum(denied.values()),

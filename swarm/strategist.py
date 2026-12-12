@@ -11,7 +11,7 @@ Returns {"decision", "rationale", "proposals", "reason", "wait_ticks", "model", 
              planner must still pass each one through Supervisor.check before anything is sent.
   reason / wait_ticks mirror swarm/replan.py, so the planner can swap replan.advise for this.
 
-Routing: LLM_BACKEND=anthropic (default) calls Claude directly; azure and durable are config switches
+Routing: LLM_BACKEND=anthropic (default) calls Claude directly; azure is a config switch
 (swarm/llm.py) that fall back to direct Anthropic. Each backend is retried with backoff. Every call writes one line to runs/receipts.jsonl saying which path ran. Any error returns
 the safe decision (stop / hold); this function never raises and is never called from a flight loop.
 
@@ -29,8 +29,6 @@ from swarm.state import RUNS
 from swarm.supervisor import BUDGET_USD, CASH_RESERVE, SCOPE
 
 MODEL = "claude-fable-5-2"
-# The Durable "Hackathon" project allow-list has claude-fable-5-1 but not 5-2 (console, Models and prices).
-DURABLE_MODEL = os.environ.get("DURABLE_MODEL", "claude-fable-5-1")
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 DECISIONS = {"failure": ("retry", "wait", "stop"), "next_mission": ("build", "hold")}
 SAFE = {"failure": "stop", "next_mission": "hold"}
@@ -88,34 +86,14 @@ def _recent_receipts(n=12):
 
 def _paths():
     """(name, client kwargs) in the order to try."""
-    return llm.paths(durable_kwargs)  # LLM_BACKEND decides; Durable only when LLM_BACKEND=durable
-
-
-PROXY = "/v1/proxy/anthropic"
-
-
-def durable_kwargs(url, key, project, transport=None):
-    """Client kwargs for the Durable Rung 0 proxy (spec: <url>/v1/openapi.json, operation
-    proxyAnthropicMessages): POST <url>/v1/proxy/anthropic/messages with "Authorization: Bearer dik_..."
-    and the required DI-Project header. BYOK: the SDK still sends ANTHROPIC_API_KEY as x-api-key for the
-    upstream call. The SDK appends /v1/messages to base_url, so a request hook maps that onto the proxy path."""
-    import httpx
-    root = url[:-3] if url.endswith("/v1") else url
-
-    def to_proxy(request):
-        if request.url.path.startswith(PROXY + "/v1/"):
-            request.url = request.url.copy_with(path=PROXY + request.url.path[len(PROXY) + 3:])
-
-    client = httpx.Client(timeout=90, transport=transport, event_hooks={"request": [to_proxy]})
-    return {"base_url": root + PROXY, "auth_token": key, "api_key": os.environ.get("ANTHROPIC_API_KEY"), "default_headers": {"DI-Project": project, "DI-Mode": "enforce"},
-            "http_client": client}
+    return llm.paths()  # LLM_BACKEND decides: anthropic (default) or azure
 
 
 def _call(path, client_kw, user):
     """One model call. Returns (text, meta). Raises on any failure, including a refusal."""
     import anthropic
     client = llm.client(path, client_kw, timeout=90, max_retries=1)
-    kw = dict(model=DURABLE_MODEL if path == "durable" else MODEL, max_tokens=16000, system=_system(),
+    kw = dict(model=MODEL, max_tokens=16000, system=_system(),
               output_config={"effort": os.environ.get("STRATEGIST_EFFORT", "medium")},
               messages=[{"role": "user", "content": user}])
     try:
@@ -204,7 +182,7 @@ def advise(context, call=_call):
             (advice, meta), ran = got, path
             break
     if advice is None:
-        why = "; ".join(errors) or "no DURABLE_API_URL/DURABLE_API_KEY/DURABLE_PROJECT or ANTHROPIC_API_KEY set"
+        why = "; ".join(errors) or "no ANTHROPIC_API_KEY (or Azure Foundry) set"
         advice = {"decision": SAFE[kind], "rationale": "strategist unavailable: " + why,
                   "wait_ticks": 0, "proposals": []}
     advice.update(reason=advice["rationale"], model=meta.get("model"), path=ran,

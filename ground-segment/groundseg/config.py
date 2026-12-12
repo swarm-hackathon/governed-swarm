@@ -32,7 +32,6 @@ class Config:
     cash_floor: float = 1_000_000.0  # governor blocks any plan that would take cash below this
     writer_id: str = ""              # identity for the single-writer lease
     strategist_model: str = "claude-fable-5-2"
-    durable_api_url: str = ""        # when set, Claude calls are routed through the Durable API
 
     @property
     def ws_url(self) -> str:
@@ -54,5 +53,4 @@ def load() -> Config:
         cash_floor=float(os.environ.get("GROUNDSEG_CASH_FLOOR", "1000000")),
         writer_id=os.environ.get("GROUNDSEG_WRITER_ID") or f"{socket.gethostname()}:{os.getpid()}",
         strategist_model=os.environ.get("GROUNDSEG_STRATEGIST_MODEL", "claude-fable-5-2"),
-        durable_api_url=os.environ.get("DURABLE_API_URL", "").rstrip("/"),
     )

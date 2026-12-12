@@ -143,7 +143,7 @@ class Planner:
 
     def on_failure(self, phase, why):
         receipts.write("planner", {"phase": phase}, why, False)
-        # Lane 4 strategist (Fable 5.2, Durable first, then Anthropic). It writes its own receipt.
+        # Lane 4 strategist (Fable 5.2 via LLM_BACKEND, default direct Anthropic). It writes its own receipt.
         # Advisory only: a retry happens on the next run with a new attempt key.
         advice = strategist.advise({"kind": "failure", "phase": phase, "failure": why,
                                     "telemetry": self.state.pulse})

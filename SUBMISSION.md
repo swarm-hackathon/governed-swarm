@@ -9,7 +9,7 @@ Architecture
   - undertakings: one row per mission with checkpoints PLANNED, FUELED, LAUNCHED, DEPLOYED. A restart resumes from the last checkpoint and resends nothing.
   - traces: every model call (agent, task, prompt hash, tokens, latency, decision), also as JSON lines.
 - Swarm: a fixed manager and deputy; task agents are spawned per sub-problem (depth 3, 8 live, the parent pays the budget). Agents only propose; tasks close on receipts.
-- Models: LLM_BACKEND=anthropic by default (Claude Fable 5.2, called between phases only). azure and durable are config switches with no code change. A failed call retries with backoff, then the hand-written mission plan runs.
+- Models: LLM_BACKEND=anthropic by default (Claude Fable 5.2, called between phases only). azure (Claude on Foundry) is a config switch with no code change. A failed call retries with backoff, then the hand-written mission plan runs.
 - Onboard software: Python-subset ascent GNC and site autonomy, qualified on local RK4 twins before the paid stands.
 - Cloud: Azure Container Apps runs the ingest, a nav service, and /status, which shows NEV, the rules, the last 50 gate decisions, undertakings and trace counts.
 
