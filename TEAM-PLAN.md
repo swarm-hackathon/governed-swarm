@@ -34,6 +34,9 @@ Written about 12:40 PM PT on Sat Dec 12. Guidance, not law: if a fact below turn
   the two code lines today.
 - **One writer.** Only Lane 1 runs `swarm.main run --live` or any paid test stand. Everyone else is
   dry-run or read-only. Ask Lane 1 in chat to spend; do not spend yourself.
+- **Azure is Lokesh's only (Lane 5).** Nobody else creates, changes or deploys anything in Azure.
+  The cloud container (`swarm-ingest` in `hack-rg`) runs `swarm.main ingest` + `swarm.statusd`
+  read-only from `main`; it never runs `--live`. Need something in the cloud? Ask Lokesh in chat.
 - **No model call between a sensor read and a command.** Fable runs between phases only.
 - **No secrets in git, logs or chat.** Tokens in `.env` only.
 - **Cash floor $1M** stays in `swarm/supervisor.py`. Lane 3 may propose changing it with numbers.
