@@ -60,7 +60,7 @@ def load_rules_file(path=None):
 # --- rule checks: (action, ctx) -> reason string when the rule is broken, else None
 def _cash_floor(a, c):
     cash, cost = c.get("cash"), float(c.get("est_cost") or 0)
-    if cash is not None and cash - cost < c.get("cash_floor", CASH_FLOOR):
+    if cost > 0 and cash is not None and cash - cost < c.get("cash_floor", CASH_FLOOR):
         return "cash %.0f - cost %.0f is below the floor %.0f" % (cash, cost, c.get("cash_floor", CASH_FLOOR))
 
 
@@ -142,9 +142,12 @@ class Governance:
                         break
         except Exception as e:  # fail open to the existing Supervisor.check: a gate bug must not block or send
             verdict, rule, reason = "allow", "gate_error_fail_open", "%s: %s" % (type(e).__name__, str(e)[:120])
-        shown = redact({k: v for k, v in action.items() if k not in ("source", "script")})
-        self._x("insert into gate(ts, agent, kind, verdict, rule, reason, action, tick, cash) values(?,?,?,?,?,?,?,?,?)",
-                (time.time(), agent, action.get("kind"), verdict, rule, reason, shown, ctx.get("tick"), ctx.get("cash")))
+        try:  # a failed log write must not change the verdict (the caller treats a raise as "gate unavailable")
+            shown = redact({k: v for k, v in action.items() if k not in ("source", "script")})
+            self._x("insert into gate(ts, agent, kind, verdict, rule, reason, action, tick, cash) values(?,?,?,?,?,?,?,?,?)",
+                    (time.time(), agent, action.get("kind"), verdict, rule, reason, shown, ctx.get("tick"), ctx.get("cash")))
+        except Exception:
+            pass
         return verdict, rule, reason
 
     def log_decision(self, agent, action, verdict, rule, reason="", tick=None, cash=None):
