@@ -5,7 +5,7 @@ Mission 2: build a power satellite kit and a replacement rocket, launch the kit,
 bind site autonomy. Each phase's proposals are built when the phase starts, because later phases
 need ids the sim returned for earlier ones (the rocket, the deployed satellite)."""
 import asyncio, os
-from swarm import receipts, strategist
+from swarm import receipts, strategist, launchgate
 from swarm.dispatcher import Dispatcher
 from swarm.localgov import PHASE_CHECKPOINTS
 from swarm.agents import flight, industry, navigation, site
@@ -25,6 +25,7 @@ class Planner:
         lim = (port["min_azimuth_deg"], port["max_azimuth_deg"])
         az = navigation.launch_azimuth(port["lat_deg"], flight.DEST, *lim)
         cat = self.api.catalog()
+        launchgate.remember_node_risk(self.state, cat)  # debris per node, read by the supervisor
         spot = cat["spot_prices_earth"]
         mods = cat["modules"] if isinstance(cat["modules"], list) else list(cat["modules"].values())
         kit_cost, _ = site.blueprint_cost(mods, port["manufacturing_cost_mult"])

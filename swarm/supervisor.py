@@ -1,6 +1,6 @@
 """Scope and budget check for every proposed action. Allow or block, and always leave a receipt."""
 import os
-from swarm import receipts
+from swarm import launchgate, receipts
 from swarm.localgov import Governance
 
 SCOPE = {
@@ -75,6 +75,17 @@ class Supervisor:
             rule, ok = "scrap_needs_keeper_reason", False
         elif kind == "spot_trade" and abs(action["delta_tonnes"]) > 500:
             rule, ok = "trade_size_cap", False
+        # Launch gate (swarm/launchgate.py): no launch into a debris-heavy node, and no new build or launch
+        # while a station we already have is faulted, hot or below soak health.
+        gate_reason = ""
+        if ok:
+            try:
+                ok, lg_rule, gate_reason = launchgate.check(action, self.state.pulse,
+                                                            self.state.get(launchgate.NODE_RISK_KEY))
+                if not ok:
+                    rule = lg_rule
+            except Exception:
+                ok = True
         # Local action gate (swarm/localgov.py): hard rules from rules.yaml, right before anything is sent.
         # Fail-open: if the gate itself raises, the decision above stands unchanged (it can never block or send).
         try:
@@ -92,5 +103,6 @@ class Supervisor:
             self.spent[agent] = self.spent.get(agent, 0) + est_cost
         shown = {k: v for k, v in action.items() if k not in ("source", "script")}
         receipts.write(agent, shown, rule, ok, {"cash": cash, "tick": self.state.pulse.get("tick"),
-                                               "est_cost": est_cost, "spent": self.spent.get(agent, 0)})
+                                               "est_cost": est_cost, "spent": self.spent.get(agent, 0),
+                                               "gate_reason": gate_reason})
         return ok
