@@ -17,6 +17,7 @@ Run:  python -m swarm.keeper            one dry-run pass (prints what it would d
 import sys, time
 from swarm import receipts
 from swarm.agents import site
+from swarm.dispatcher import submit_once
 
 WRECK_HEALTH = 0.05
 SPENT_STAGE_HEALTH = 0.50
@@ -109,7 +110,7 @@ def one_pass(api, state, sup, live):
         if not live:
             continue
         # One action per call: the sim does not promise order inside a batch, and binding needs the upload first.
-        res = api.submit([action], "keeper-%d-%d-%s" % (tick, i, action["kind"]))
+        res = submit_once(api, sup, "keeper-%d-%d-%s" % (tick, i, action["kind"]), [action], agent)
         receipts.write("keeper", {k: v for k, v in action.items() if k != "source"}, why, True, {"queued": res})
         if action["kind"] == "upload_site_autonomy":
             memo["uploaded"] = program

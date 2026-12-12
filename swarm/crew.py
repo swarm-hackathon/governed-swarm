@@ -23,6 +23,7 @@ from swarm import llm, receipts, treasury
 from swarm.adapter import Sim
 from swarm.state import RUNS, State
 from swarm.supervisor import Supervisor
+from swarm.dispatcher import submit_once
 
 OUR_ID = "co-36982"
 PLANNER = "claude-fable-5-2"
@@ -237,7 +238,7 @@ def run_cycle(api, st, sup, live):
                         if live:
                             st.put("crew:dm:" + (a.get("recipient_id") or "broadcast"), cyc)
                     if live:
-                        r = api.submit([a], "crew-%d-%d-%s" % (cyc, abs(hash(json.dumps(a, sort_keys=True))) % 10**8, n))
+                        r = submit_once(api, sup, "crew-%d-%d-%s" % (cyc, abs(hash(json.dumps(a, sort_keys=True))) % 10**8, n), [a], "crew")
                         sent.append({"kind": a["kind"], "ok": r.get("ok")})
                         if a["kind"] == "publish_service_listing":
                             st.put("crew:listings_pending", (st.get("crew:listings_pending") or 0) + 1)

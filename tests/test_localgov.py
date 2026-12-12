@@ -209,3 +209,17 @@ def test_gate_log_failure_keeps_the_verdict(gov, monkeypatch):
         raise RuntimeError("database is locked")
     monkeypatch.setattr(gov, "_x", broken)
     assert gov.check_action(dict(LAUNCH, weather_override=True), caller="dispatcher", cash=3e6)[:2] == ("deny", "no_weather_override")
+
+
+def test_submit_once_is_the_one_door(gov):
+    from swarm.dispatcher import submit_once
+    sim, sup = FakeSim(), Supervisor(FakeState(3e6), gov=gov)
+    a = {"kind": "publish_service_listing", "service_kind": "software_license"}
+    assert submit_once(sim, sup, "think-100-0", [a], "think")["ok"]
+    again = submit_once(sim, sup, "think-100-0", [a], "think")
+    assert again["deduplicated"] and len(sim.calls) == 1            # same key: sent once
+    assert gov.step("think-100-0")["status"] == "sent"              # and it is in the step log
+    blocked = submit_once(sim, sup, "think-100-1", [dict(LAUNCH, weather_override=True)], "think")
+    assert not blocked["ok"] and "no_weather_override" in blocked["blocked"] and len(sim.calls) == 1
+    sup.gov = None
+    assert submit_once(sim, sup, "think-100-2", [a], "think")["ok"] and len(sim.calls) == 2   # no gate db: as before

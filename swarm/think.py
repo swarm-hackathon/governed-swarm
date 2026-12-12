@@ -23,6 +23,7 @@ import time
 from swarm import receipts, strategist
 from swarm.state import RUNS
 from swarm.supervisor import Supervisor
+from swarm.dispatcher import submit_once
 
 THINK_EVERY = int(os.environ.get("THINK_EVERY", "40"))      # ticks between cycles
 AUTO_USD = float(os.environ.get("THINK_AUTO_USD", "10000"))  # per action, sent without asking
@@ -143,7 +144,7 @@ def accept_paying_contracts(api, state, sup, live):
             state.put("seen:" + cid, True)  # marked first: a contract the sim rejects must not crash-loop the process
             if live:
                 try:
-                    print("[contracts] accept %s from %s, $%s: %s" % (cid, proposer, pay, api.submit([action], "accept-" + cid)), flush=True)
+                    print("[contracts] accept %s from %s, $%s: %s" % (cid, proposer, pay, submit_once(api, sup, "accept-" + cid, [action], "market")), flush=True)
                 except Exception as e:  # expired, already accepted, not ours: log it and carry on
                     receipts.write("think", action, "accept_failed: %s" % str(e)[:160], False, {"proposer": proposer})
                     print("[contracts] accept %s failed: %s" % (cid, str(e)[:160]), flush=True)
@@ -185,7 +186,7 @@ def cycle(api, state, sup, live, sent_so_far=0.0, advise=strategist.advise):
             receipts.write("think", action, why, False, {"tick": who["tick"], "est_cost": cost})
             print("  [%s] %s $%s %s" % (why, agent, format(round(cost), ","), json.dumps(action)), flush=True)
     for i, action in enumerate(batch):  # one action per batch: order inside a batch is not guaranteed
-        res = api.submit([action], "think-%d-%d" % (who["tick"], i))
+        res = submit_once(api, sup, "think-%d-%d" % (who["tick"], i), [action], "think")
         print("  [sent] %s -> %s" % (json.dumps(action), res), flush=True)
     return spent
 

@@ -32,3 +32,24 @@ class Dispatcher:
 
     def close(self, key, receipt):
         return self.gov.complete_step(key, receipt)
+
+
+def submit_once(api, sup, key, actions, agent="?"):
+    """The one door for loops that already hold their own idempotency key (think, keeper, crew, pricing, intel).
+
+    Call it after Supervisor.check. The key is claimed once in the local step log, so a retry or a restart
+    in the same process family never sends the same key twice, and every live send shows up as a step.
+    Returns the sim's response; {"ok": True, "deduplicated": True, "local": True} for a key already sent;
+    {"ok": False, "blocked": reason} if the gate holds or denies. With no gate db it sends as before."""
+    gov = getattr(sup, "gov", None)
+    if gov is None:
+        return api.submit(actions, key)
+    try:
+        out = Dispatcher(api, gov).send("live", agent, 0, actions, agent=agent, key=key)
+    except Exception:
+        raise  # a transport error is the caller's to handle, exactly as with api.submit
+    if out["sent"]:
+        return out["response"]
+    if out["reason"].startswith("duplicate"):
+        return {"ok": True, "queued": 0, "deduplicated": True, "local": True}
+    return {"ok": False, "blocked": out["reason"]}
