@@ -45,6 +45,7 @@ class Planner:
             ("deploy", "site", site.deploy, "sat_id"),
             ("bind_site", "site", lambda: site.bind_and_enable(sat())[:1], None),
             ("enable_site", "site", lambda: site.bind_and_enable(sat())[1:], None),
+            ("protect_rocket", "site", lambda: site.protect(rocket()), None),
         ]
 
     def arrived(self, asm):
