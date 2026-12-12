@@ -1,1 +1,41 @@
-"""TODO"""
+"""Scope and budget check for every proposed action. Allow or block, and always leave a receipt."""
+from swarm import receipts
+
+SCOPE = {
+    "flight": {"upload_flight_software", "bind_flight_software", "launch_transit", "test_flight"},
+    "industry": {"spot_trade", "refuel_assembly", "post_market_order", "cancel_market_order"},
+    "navigation": set(),
+}
+BUDGET_USD = {"flight": 20_000, "industry": 250_000}  # per process run; tune, do not delete
+CASH_RESERVE = 1_000_000
+TEST_FEE = 2_000
+
+
+class Supervisor:
+    def __init__(self, state):
+        self.state = state
+        self.spent = {}
+
+    def check(self, agent, action, est_cost=0.0, azimuth_limits=None):
+        kind = action["kind"]
+        cash = self.state.pulse.get("cash")
+        rule, ok = "in_scope_and_budget", True
+        if kind not in SCOPE.get(agent, set()):
+            rule, ok = "out_of_scope", False
+        elif self.spent.get(agent, 0) + est_cost > BUDGET_USD.get(agent, 0):
+            rule, ok = "agent_budget_exceeded", False
+        elif cash is not None and cash - est_cost < CASH_RESERVE:
+            rule, ok = "cash_reserve", False
+        elif kind == "launch_transit" and action.get("weather_override"):
+            rule, ok = "no_weather_override", False
+        elif kind == "launch_transit" and azimuth_limits and not (
+                azimuth_limits[0] <= action.get("launch_azimuth_deg", -1) <= azimuth_limits[1]):
+            rule, ok = "azimuth_outside_corridor", False
+        elif kind == "spot_trade" and abs(action["delta_tonnes"]) > 500:
+            rule, ok = "trade_size_cap", False
+        if ok:
+            self.spent[agent] = self.spent.get(agent, 0) + est_cost
+        shown = {k: v for k, v in action.items() if k not in ("source", "script")}
+        receipts.write(agent, shown, rule, ok, {"cash": cash, "tick": self.state.pulse.get("tick"),
+                                               "est_cost": est_cost, "spent": self.spent.get(agent, 0)})
+        return ok
