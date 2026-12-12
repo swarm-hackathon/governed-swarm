@@ -13,6 +13,7 @@ from swarm import econtable
 from swarm.adapter import Sim
 from swarm.state import State
 from swarm.supervisor import Supervisor
+from swarm.dispatcher import submit_once
 
 BANJO = "https://banjo-lake.redpebble-74d184a2.westus3.azurecontainerapps.io"
 BANJO_ID = "co-36927"
@@ -44,9 +45,9 @@ def buy(n):
     pay = {"kind": "propose_p2p_contract", "counterparty_id": BANJO_ID, "payment": n * PRICE, "duration_ticks": 50,
            "terms": {"kind": "software_license", "program_id": "banjoberg_data_pass"}}
     if sup.check("intel", reg):
-        print(json.dumps(api.submit([reg], key + "-reg"))[:400])
+        print(json.dumps(submit_once(api, sup, key + "-reg", [reg], "intel"))[:400])
     if sup.check("intel", pay, est_cost=n * PRICE):
-        print(json.dumps(api.submit([pay], key + "-pay"))[:400])
+        print(json.dumps(submit_once(api, sup, key + "-pay", [pay], "intel"))[:400])
 
 
 def sql(q):

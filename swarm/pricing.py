@@ -10,6 +10,7 @@ import json, sys, time
 from swarm.adapter import Sim
 from swarm.state import State
 from swarm.supervisor import Supervisor, SCOPE
+from swarm.dispatcher import submit_once
 
 OUR_ID = "co-36982"
 PROGRAM = "edge-45273"
@@ -47,13 +48,13 @@ def step(api, sup, st):
             if l not in ok_listing[:1]:
                 a = {"kind": "cancel_listing", "listing_id": l["id"]}
                 if sup.check("market", a):
-                    api.submit([a], "shield-cancel-%s" % l["id"])
+                    submit_once(api, sup, "shield-cancel-%s" % l["id"], [a], "market")
         if not ok_listing:
             note = "%d teams licensed it." % len(sold) if sold else "Price rises with each sale."
             a = {"kind": "publish_service_listing", "service_kind": "software_license", "node_id": "earth",
                  "unit_price": new, "capacity": 50, "description": (DESC % (PROGRAM, note, PROGRAM))[:500]}
             if sup.check("market", a):
-                api.submit([a], "shield-list-%d-%d" % (new, tick))
+                submit_once(api, sup, "shield-list-%d-%d" % (new, tick), [a], "market")
         print("[pricing] tick %d: sold %d, price $%s -> $%s" % (tick, len(sold), f"{price:,}", f"{new:,}"), flush=True)
     if new != price or not st.get("shield:changed_tick"):
         st.put("shield:changed_tick", tick)
