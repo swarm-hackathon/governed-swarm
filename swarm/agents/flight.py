@@ -6,6 +6,17 @@ from swarm.agents.industry import ASM
 
 # LAUNCH_DEST picks the least-debris LEO node for this flight. Default leo_freeflyer: 28.5 deg, reached directly from our 0.2 deg pad at az ~61.5; debris risk 2.0% vs 19.8% leo_equatorial, 12.3% leo_return
 DEST = os.environ.get("LAUNCH_DEST") or "leo_freeflyer"
+# Server-enforced launch limit for the Starter Lifter Mk-I: kits + loose cargo. The test stand and our twin do
+# NOT enforce it (m3: both passed 21.6 t, then launch_transit was refused at 21.6 t > 13.5 t).
+CARGO_CAP_T = 13.5
+
+
+def check_payload(payload_t):
+    """Refuse a payload the server will refuse at launch, before anything is spent on stands or fuel."""
+    if payload_t > CARGO_CAP_T:
+        raise ValueError("payload %.2f t exceeds the Starter Lifter cargo cap %.1f t: the server refuses the launch"
+                         % (payload_t, CARGO_CAP_T))
+    return payload_t
 
 
 def program():
@@ -20,7 +31,8 @@ def upload(asm=ASM):
 
 
 def kits_to_fly(default):
-    """Kit labels/ids for this launch: LAUNCH_KITS="powersat-1,powersat-2" flies two kits on one lifter."""
+    """Kit labels/ids for this launch (LAUNCH_KITS="a,b"). Kits + cargo must fit CARGO_CAP_T: two 9.8 t PowerSat
+    kits do NOT fit one Starter Lifter."""
     env = os.environ.get("LAUNCH_KITS", "")
     return [k.strip() for k in env.split(",") if k.strip()] or [default]
 
