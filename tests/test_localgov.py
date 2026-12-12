@@ -223,3 +223,18 @@ def test_submit_once_is_the_one_door(gov):
     assert not blocked["ok"] and "no_weather_override" in blocked["blocked"] and len(sim.calls) == 1
     sup.gov = None
     assert submit_once(sim, sup, "think-100-2", [a], "think")["ok"] and len(sim.calls) == 2   # no gate db: as before
+
+
+def test_supervisor_on_a_fake_state_never_opens_the_live_gate_db(monkeypatch, tmp_path):
+    import swarm.localgov as lg
+    monkeypatch.setattr(lg, "RUNS", tmp_path)          # if it did open the default path, it would land here
+    sup = Supervisor(FakeState(3e6))
+    assert sup.gov is None and not (tmp_path / "governance.db").exists()
+    assert sup.check("flight", LAUNCH, 0.0, (0, 180), site_ready=True, vehicle_ready=True)
+
+
+def test_rules_are_not_rewritten_when_unchanged(tmp_path):
+    g = Governance(tmp_path / "governance.db")
+    before = g._q("select rowid from rules")
+    Governance(tmp_path / "governance.db")
+    assert g._q("select rowid from rules") == before and len(before) == 7
