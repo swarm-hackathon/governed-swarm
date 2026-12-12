@@ -65,7 +65,7 @@ class Supervisor:
             pass
 
     def check(self, agent, action, est_cost=0.0, azimuth_limits=None, site_ready=None, vehicle_ready=None,
-              scrap_reason=None):
+              scrap_reason=None, count=True):
         """site_ready: True once onboard site software is uploaded for the payload, False if not, None if unknown.
         vehicle_ready: True once site autonomy (FDIR) is bound to the launching rocket itself, on the pad.
         scrap_reason: the keeper's evidence that an assembly is a wreck or a worn spent stage."""
@@ -126,7 +126,7 @@ class Supervisor:
                 self.gov.log_decision(agent, action, "deny", rule, tick=self.state.pulse.get("tick"), cash=cash)
         except Exception:
             pass
-        if ok and est_cost:
+        if ok and est_cost and count:  # count=False: a dry run checks the budget but must not use it up
             self.spent = self._load_spent()  # another process may have spent since we last looked
             self.spent[agent] = self.spent.get(agent, 0) + est_cost
             self._save_spent()
