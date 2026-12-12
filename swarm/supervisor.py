@@ -3,10 +3,12 @@ from swarm import receipts
 
 SCOPE = {
     "flight": {"upload_flight_software", "bind_flight_software", "launch_transit", "test_flight"},
-    "industry": {"spot_trade", "refuel_assembly", "post_market_order", "cancel_market_order"},
+    "industry": {"spot_trade", "refuel_assembly", "post_market_order", "cancel_market_order", "build_assembly"},
     "navigation": set(),
+    "site": {"upload_site_autonomy", "bind_site_autonomy", "register_blueprint", "build_assembly",
+             "deploy_kit", "set_policy", "test_autonomy"},
 }
-BUDGET_USD = {"flight": 20_000, "industry": 250_000}  # per process run; tune, do not delete
+BUDGET_USD = {"flight": 20_000, "industry": 500_000, "site": 400_000}  # per process run; tune, do not delete
 CASH_RESERVE = 1_000_000
 TEST_FEE = 2_000
 
@@ -16,7 +18,8 @@ class Supervisor:
         self.state = state
         self.spent = {}
 
-    def check(self, agent, action, est_cost=0.0, azimuth_limits=None):
+    def check(self, agent, action, est_cost=0.0, azimuth_limits=None, site_ready=None):
+        """site_ready: True once onboard site software is uploaded for the payload, False if not, None if unknown."""
         kind = action["kind"]
         cash = self.state.pulse.get("cash")
         rule, ok = "in_scope_and_budget", True
@@ -31,6 +34,11 @@ class Supervisor:
         elif kind == "launch_transit" and azimuth_limits and not (
                 azimuth_limits[0] <= action.get("launch_azimuth_deg", -1) <= azimuth_limits[1]):
             rule, ok = "azimuth_outside_corridor", False
+        elif kind == "launch_transit" and not (action.get("kits") or action.get("cargo")):
+            # A bare rocket earns nothing in orbit; ours was destroyed by debris at tick 609.
+            rule, ok = "launch_without_payload", False
+        elif kind == "launch_transit" and action.get("kits") and site_ready is not True:
+            rule, ok = "payload_without_site_autonomy", False
         elif kind == "spot_trade" and abs(action["delta_tonnes"]) > 500:
             rule, ok = "trade_size_cap", False
         if ok:

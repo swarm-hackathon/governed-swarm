@@ -1,8 +1,14 @@
 """Phase goals. Runs between phases only, never in a flight loop.
-Rule-based for now: a failed phase stops the mission and is reported. A Claude re-planner plugs in at on_failure()."""
+Rule-based for now: a failed phase stops the mission and is reported. A Claude re-planner plugs in at on_failure().
+
+Mission 2: build a power satellite kit and a replacement rocket, launch the kit, deploy it and
+bind site autonomy. Each phase's proposals are built when the phase starts, because later phases
+need ids the sim returned for earlier ones (the rocket, the deployed satellite)."""
 import asyncio
 from swarm import receipts, replan
-from swarm.agents import flight, industry, navigation
+from swarm.agents import flight, industry, navigation, site
+
+MISSION = "m2"
 
 
 class Planner:
@@ -14,34 +20,64 @@ class Planner:
         port = who["home_spaceport"]
         lim = (port["min_azimuth_deg"], port["max_azimuth_deg"])
         az = navigation.launch_azimuth(port["lat_deg"], flight.DEST, *lim)
-        spot = self.api.catalog()["spot_prices_earth"]
+        cat = self.api.catalog()
+        spot = cat["spot_prices_earth"]
+        mods = cat["modules"] if isinstance(cat["modules"], list) else list(cat["modules"].values())
+        kit_cost, _ = site.blueprint_cost(mods, port["manufacturing_cost_mult"])
+        rocket_cost = float(self.state.get("rocket_import_cost", 199089.0))
         self.state.pulse.setdefault("cash", who["cash_usd"])
-        return lim, [("buy_fuel", "industry", industry.buy_fuel(spot, port["propellant_cost_mult"])),
-                     ("refuel", "industry", industry.refuel()),
-                     ("flight_software", "flight", flight.upload()),
-                     ("launch", "flight", flight.launch(az))]
+        rocket = lambda: self.state.get(MISSION + ":rocket_id", industry.ROCKET_LABEL)
+        sat = lambda: self.state.get(MISSION + ":sat_id", site.KIT_LABEL)
+        # (name, agent, proposals(), state key that stores the sim's created_id, or None)
+        return lim, [
+            ("site_software", "site", site.upload, None),
+            # One batch per dependent step: order inside a batch is not guaranteed (hard rule 6).
+            ("register_payload", "site", lambda: site.build_kit(port["id"], kit_cost)[:1], None),
+            ("build_kit", "site", lambda: site.build_kit(port["id"], kit_cost)[1:], None),
+            ("build_rocket", "industry",
+             lambda: industry.build_rocket(port["id"], rocket_cost, port["manufacturing_cost_mult"]), "rocket_id"),
+            ("buy_fuel", "industry", lambda: industry.buy_fuel(spot, port["propellant_cost_mult"]), None),
+            ("refuel", "industry", lambda: industry.refuel(rocket()), None),
+            ("flight_software", "flight", lambda: flight.upload(rocket())[:1], None),
+            ("bind_flight", "flight", lambda: flight.upload(rocket())[1:], None),
+            ("launch", "flight", lambda: flight.launch(az, rocket(), [site.KIT_LABEL]), None),
+            ("arrival", None, rocket, None),
+            ("deploy", "site", site.deploy, "sat_id"),
+            ("bind_site", "site", lambda: site.bind_and_enable(sat())[:1], None),
+            ("enable_site", "site", lambda: site.bind_and_enable(sat())[1:], None),
+        ]
+
+    def arrived(self, asm):
+        """True once the stream shows the rocket parked at the destination node."""
+        for a in self.state.pulse.get("assemblies", []):
+            if asm in (a.get("assembly_id"), a.get("label")):
+                return a.get("node_id") == flight.DEST and not a.get("in_transit")
+        return False
 
     async def run(self):
         lim, phases = self.phases()
         match = self.api.event()["world_name"]
-        for _ in range(20):  # wait for one telemetry_pulse (one tick ~2.5 s)
-            if "assemblies" in self.state.pulse:
-                break
-            await asyncio.sleep(0.5)
-        have = {a["assembly_id"] for a in self.state.pulse.get("assemblies", [])}
-        if flight.ASM not in have:
-            # Don't buy fuel for a rocket we don't own.
-            return self.on_failure("preflight", "%s not in live assemblies %s" % (flight.ASM, sorted(have)))
-        for name, agent, proposals in phases:
-            done_key = "done:%s:%s" % (match, name)
+        for name, agent, build, id_key in phases:
+            done_key = "done:%s:%s:%s" % (match, MISSION, name)
             if self.state.get(done_key):
+                continue
+            if agent is None:  # a wait, not an action
+                if not self.live:
+                    print("[dry-run] %s: wait for %s at %s" % (name, build(), flight.DEST))
+                    continue
+                print("[%s] waiting for %s at %s" % (name, build(), flight.DEST), flush=True)
+                while not self.arrived(build()):
+                    await asyncio.sleep(1)
+                self.state.put(done_key, True)
                 continue
             if name == "launch" and self.live and not self.state.get("qualified:" + flight.program()[0]):
                 receipts.write(agent, {"kind": "launch_transit"}, "unqualified_flight_software", False)
                 print("launch blocked: run `python -m swarm.main qualify` first")
                 return
+            proposals = build()
+            site_ready = bool(self.state.get("done:%s:%s:site_software" % (match, MISSION))) or not self.live
             for action, cost in proposals:
-                if not self.sup.check(agent, action, cost, lim):
+                if not self.sup.check(agent, action, cost, lim, site_ready=site_ready):
                     return self.on_failure(name, "supervisor blocked " + action["kind"])
             actions = [a for a, _ in proposals]
             if not self.live:
@@ -53,7 +89,7 @@ class Planner:
             if last is None:
                 last = max([s for s, _ in self.state.packets("action_receipt")], default=0)
                 self.state.put("sent:%s:%d" % (done_key, attempt), last)
-            key = "%s-%s-%s-%d" % (match.split()[0], name, flight.program()[0], attempt)
+            key = "%s-%s-%s-%s-%d" % (match.split()[0], MISSION, name, flight.program()[0], attempt)
             print("[%s] %s" % (name, self.api.submit(actions, key)), flush=True)
             while True:  # HTTP 200 only means queued; wait for the sim's own receipts
                 got = self.state.packets("action_receipt", last)
@@ -65,6 +101,9 @@ class Planner:
             if not all(d["ok"] for _, d in got):
                 self.state.put("attempt:" + done_key, attempt + 1)
                 return self.on_failure(name, "; ".join(d["summary"] for _, d in got if not d["ok"]))
+            created = [d.get("created_id") for _, d in got if d.get("created_id")]
+            if id_key and created:
+                self.state.put("%s:%s" % (MISSION, id_key), created[-1])
             self.state.put(done_key, True)
 
     def on_failure(self, phase, why):
