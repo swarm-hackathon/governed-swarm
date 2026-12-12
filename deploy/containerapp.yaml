@@ -1,0 +1,43 @@
+# az containerapp update -n swarm-ingest -g hack-rg --yaml deploy/containerapp.yaml
+# Secrets are referenced by name only; set their values with `az containerapp secret set` (deploy/README.md).
+properties:
+  configuration:
+    activeRevisionsMode: Single
+    ingress:
+      external: true
+      targetPort: 8080
+      transport: auto
+  template:
+    scale:
+      minReplicas: 1
+      maxReplicas: 1
+    containers:
+      - name: swarm
+        image: docker.io/library/python:3.12
+        resources:
+          cpu: 4
+          memory: 8Gi
+        env:
+          - name: SPACERACE_URL
+            value: https://space-race.durableintel.com
+          - name: SPACERACE_API_TOKEN
+            secretRef: sr-token
+          - name: CODE_URL
+            secretRef: code-url
+          - name: GIT_BRANCH
+            value: main
+          - name: PYTHONUNBUFFERED
+            value: "1"
+        probes:
+          - type: Liveness
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 90
+            periodSeconds: 30
+        command: ["/bin/bash"]
+        args:
+          - "-c"
+          # Code source: CODE_URL (read-only SAS link to a tarball in our Blob Storage) if set,
+          # else git clone with GH_TOKEN (add a gh-token secret + GH_TOKEN env for that path).
+          - "set -e; mkdir -p /app; if [ -n \"${CODE_URL:-}\" ]; then curl -fsSL \"$CODE_URL\" | tar -xz -C /app; cat /app/DEPLOYED_COMMIT 2>/dev/null || true; else git clone --depth 1 -b \"$GIT_BRANCH\" \"https://x-access-token:${GH_TOKEN}@github.com/swarm-hackathon/governed-swarm.git\" /app; fi; cd /app; exec bash deploy/entrypoint.sh"
