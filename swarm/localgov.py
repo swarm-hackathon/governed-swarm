@@ -109,9 +109,13 @@ class Governance:
         self.dir = path.parent
         with self.lock, self.db:
             self.db.executescript(SCHEMA)
-            self.db.execute("delete from rules")
-            for r in load_rules_file(rules_path):
-                self.db.execute("insert into rules values(?,?,?,?)", (r["id"], r["text"], r["check"], r["verdict"]))
+            # Rewrite the rules table only when rules.yaml actually changed. Rewriting on every start left a
+            # moment with no rules while another process (think, keeper, crew) was reading them.
+            want = [(r["id"], r["text"], r["check"], r["verdict"]) for r in load_rules_file(rules_path)]
+            have = [tuple(r) for r in self.db.execute("select id, text, check_fn, verdict from rules order by rowid")]
+            if want != have:
+                self.db.execute("delete from rules")
+                self.db.executemany("insert into rules values(?,?,?,?)", want)
 
     def _q(self, sql, args=()):
         with self.lock:

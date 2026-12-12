@@ -33,7 +33,7 @@ def _gov_path(state):
         from pathlib import Path
         return Path(state.db.execute("pragma database_list").fetchone()[2]).parent / "governance.db"
     except Exception:
-        return None
+        return False  # a state with no database (unit-test fakes): no gate db, never the live runs/ one
 
 
 class Supervisor:
@@ -41,7 +41,8 @@ class Supervisor:
         self.state = state
         self.spent = self._load_spent()
         try:
-            self.gov = gov or Governance(_gov_path(state))
+            path = _gov_path(state)
+            self.gov = gov if gov is not None else (Governance(path) if path else None)
         except Exception:  # no gate db: the supervisor's own checks still run
             self.gov = None
 
