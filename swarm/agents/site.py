@@ -19,6 +19,10 @@ COMPUTE_SAT = {"name": "compute_sat_mk1", "frame": "frame_orbital",
 # Heat: 139 kW generated vs 258 kW rejected. Not yet built or flown.
 POWER_SAT = {"name": "power_sat_mk1", "frame": "frame_orbital",
              "modules": ["solar_power_transmitter", "solar_power_transmitter", "radiator"]}
+# One transmitter and one radiator. 7.8 t dry: about 3.8 t lighter, which leaves the upper stage more
+# propellant for a transfer out of the LEO debris belt. Candidate only; not built or flown.
+POWER_SAT_LITE = {"name": "power_sat_lite", "frame": "frame_orbital",
+                  "modules": ["solar_power_transmitter", "radiator"]}
 PAYLOAD = POWER_SAT  # first launch; the power market is ~5% full vs ~63% for compute
 KIT_LABEL = "power-sat-1"
 
