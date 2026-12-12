@@ -66,3 +66,14 @@ def test_wear_rate_uses_the_median_drop():
     keeper.wear_per_tick([_asm("a", "s1", 1.0), _asm("b", "s2", 1.0), _asm("c", "s3", 1.0)], 100, memo)
     w = keeper.wear_per_tick([_asm("a", "s1", 0.99), _asm("b", "s2", 0.95), _asm("c", "s3", 0.5)], 110, memo)
     assert abs(w - 0.005) < 1e-9
+
+
+def test_out_of_contact_assemblies_are_never_scrapped():
+    beacon = {"assembly_id": "asm-7", "label": "powersat-1", "node_id": "leo_return", "in_transit": False,
+              "link_tier": "low_rate_beacon", "alive": True, "health_bucket": "nominal"}
+    blackout = {"assembly_id": "asm-8", "label": "lifter-4", "node_id": "leo_return", "in_transit": False,
+                "link_tier": "occluded_blackout", "status": "blackout"}
+    assert keeper.plan([beacon, blackout], 6000, "fdir_x", {}) == []
+    memo = {}
+    keeper.wear_per_tick([_asm("a", "s1", 0.9)], 100, memo)
+    assert keeper.wear_per_tick([_asm("a", "s1", 0.9), beacon], 110, memo) == 0.0
