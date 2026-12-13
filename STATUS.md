@@ -1,20 +1,21 @@
-# Durable Dudes status (15:52 PT, tick 6956)
+# Durable Dudes status (16:20 PT, tick 7619)
 
 Auto-generated every 10 min by Lane 1 (`python -m swarm.statuscheck`). Free reads only.
 
 | | |
 |---|---|
-| NEV | $2,385,027 (start $4,159,271, -42.7%) |
-| Rank | 68 of 128 |
-| Cash | $1,697,881 |
-| Off-Earth assets | $362,437 |
-| Revenue (power / compute) | $109,962 / $0 |
-| Leaders | 1 Banjo Aeronautics $75.3M; 2 Orbital Foundry $42.0M; 3 infinity $22.2M |
+| NEV | $2,701,590 (start $4,159,271, -35.0%) |
+| Rank | 65 of 128 |
+| Cash | $2,000,761 |
+| Off-Earth assets | $699,600 |
+| Revenue (power / compute) | $413,031 / $0 |
+| Leaders | 1 Banjo Aeronautics $88.7M; 2 Orbital Foundry $56.3M; 3 infinity $19.8M |
 
 ## Assets in space
-- lifter-5 `asm-55874` at leo_freeflyer: health 0.85, bus 285.3 K
-- powersat-3 `asm-61594` at leo_freeflyer: health 0.91, bus 313.7 K
-- lifter-6 `asm-66107` at earth_pacific_sea_beta: health 1.0, bus 295.8 K
+- lifter-5 `asm-55874` at leo_freeflyer: health 0.96, bus 283.8 K
+- powersat-3 `asm-61594` at leo_freeflyer: health 0.93, bus 312.5 K
+- lifter-6 `asm-66107` at leo_freeflyer: health 0.96, bus 283.9 K
+- powersat-2 `asm-66554` at leo_freeflyer: health 0.95, bus 292.5 K
 
 ## Our listings
 - `lst-41380` software_license $6000.0
@@ -25,6 +26,8 @@ Auto-generated every 10 min by Lane 1 (`python -m swarm.statuscheck`). Free read
 - `lst-50685` launch_rideshare $2000.0
 - `lst-52120` software_license $35000.0
 - `lst-61398` commodity_supply $139000.0
+- `lst-84900` launch_rideshare $750.0
+- `lst-84901` software_license $15000.0
 
 ## Contracts
 - none
@@ -34,42 +37,42 @@ Auto-generated every 10 min by Lane 1 (`python -m swarm.statuscheck`). Free read
 
 ## Agent swarm
 
-- Think loop: 36 cycles (35 hold), 5 proposals sent to the team, 1 contracts auto-accepted
+- Think loop: 39 cycles (37 hold), 6 proposals sent to the team, 1 contracts auto-accepted
 - PRs merged: 71; open: 1
 
 | Agent | Allowed | Blocked |
 |---|---|---|
-| crew | 46 | 0 |
+| crew | 54 | 0 |
 | flight | 75 | 58 |
 | industry | 60 | 32 |
 | intel | 2 | 0 |
-| keeper | 15 | 0 |
+| keeper | 16 | 0 |
 | market | 39 | 2 |
 | planner | 0 | 4 |
 | replanner | 1 | 1 |
 | sim | 2 | 1 |
 | site | 31 | 0 |
-| strategist | 42 | 0 |
-| think | 0 | 11 |
+| strategist | 45 | 0 |
+| think | 0 | 12 |
 
 ## Think loop (last decisions)
-- [think] tick 6619: hold (claude-fable-5-2 via anthropic) Every econ-table row is still blocked (no sell orders for refined_rare, zero_g_semiconductors or rare_earths; Earth refuses them), geo_ring and leo_return debris risk is 100%, and a LEO launch would have to out-earn the rocket's ~$197k pad val
-- [think] tick 6739: hold (claude-fable-5-2 via anthropic) Every econ-table row is still blocked (no sell orders for refined_rare, zero_g_semiconductors or rare_earths; Earth refuses them), geo_ring and leo_return debris risk is 100%, and a LEO launch would have to out-earn the rocket's ~$197k pad val
-- [think] tick 6867: hold (claude-fable-5-2 via anthropic) Powersat-3 has only just deployed at leo_freeflyer and sits at 95% health with lifter-5 at 89%, so the prove-before-scaling rule applies, and a further LEO launch would have to out-earn the rocket's ~$197k pad value when powersat-1 made $36.9k
+- [think] tick 6989: hold (claude-fable-5-2 via anthropic) Powersat-3 is at 90% health and lifters 5 and 6 are at 84% and 71%, all below the 95% gate, so new builds and launches are blocked; every econ-table row is also blocked with no sell orders for refined_rare, zero_g_semiconductors or rare_earths
+- [think] tick 7444: hold (claude-fable-5-2 via anthropic) Every econ-table row is still blocked (no sell orders for zero_g_semiconductors or rare_earths; the only refined_rare is 22 t at $40k at llo_depot, which we cannot reach), geo_ring debris risk is 100%, and a LEO launch would have to out-earn t
+- [think] tick 7569: build (claude-fable-5-2 via anthropic) The only move worth making is a repair of powersat-3 (asm-61594, 93% health, below the 95% gate); it assumes structural_parts remain at leo_freeflyer, where earlier repairs succeeded. No launch or new build: every econ-table row is still bloc
 
 ## Latest sim receipts
-- 6952: WEATHER SCRUB at 'earth_pacific_sea_beta' (Horizon Sea-Launch Beta): wind_shear=51.8 m/s, lightning_risk=66%, next_clear_eta=6 ticks — hold for clear weather, rail-transfer to a clear spaceport, or se
-- 6951: bound Edge Site Autonomy 'fdir_2dba9b91' (edge-66100) to asm-66107 (0-lag local control active)
-- 6950: bound Ascent GNC 'ascent_1bcc605d' (gnc-66191) to asm-66107
-- 6949: compiled & uploaded Ascent flight software 'ascent_1bcc605d' (gnc-66191)
-- 6948: refueled asm-66107 at earth_pacific_sea_beta: onboard now 520.00t total (LOX 414.1, LH2 15.7, LCH4 90.2, RP1 0.0, Xe 0.0) / 520.0t cap
+- 7580: sent comms message msg-84899
+- 7580: published service listing lst-84900
+- 7580: published service listing lst-84901
+- 7579: sent comms message msg-84896
+- 7016: robotic repair restored asm-55874 to 100% (+16%, 9.9 kWh, 3.19t parts)
 
 ## Latest events
-- 6943 [info] Conjunction avoided at leo_freeflyer: lifter-5 (asm-55874) evaded 9.0 km/s pass (attitude dodge executed, 0% damage)
-- 6909 [warning] TELEMETRY ANOMALY [avionics_seu] on lifter-5 (asm-55874) at leo_freeflyer: SRAM EDAC uncorrected SEU count elevated (8) — command edac_scrub in step_site before SEL trips
-- 6879 [info] Conjunction avoided at leo_freeflyer: powersat-3 (asm-61594) evaded 9.0 km/s pass (attitude dodge executed, 0% damage)
-- 6818 [warning] TELEMETRY ANOMALY [avionics_seu] on lifter-5 (asm-55874) at leo_freeflyer: SRAM EDAC uncorrected SEU count elevated (8) — command edac_scrub in step_site before SEL trips
-- 6767 [warning] TELEMETRY ANOMALY [thermal_bus] on lifter-5 (asm-55874) at leo_freeflyer: Thermal bus overheating at 412.0K (>395K triggers avionics meltdown) — engage active coolant_loop & throttle duty_cycle
+- 7488 [warning] TELEMETRY ANOMALY [avionics_seu] on lifter-5 (asm-55874) at leo_freeflyer: SRAM EDAC uncorrected SEU count elevated (8) — command edac_scrub in step_site before SEL trips
+- 7477 [warning] TELEMETRY ANOMALY [avionics_seu] on lifter-6 (asm-66107) at leo_freeflyer: SRAM EDAC uncorrected SEU count elevated (8) — command edac_scrub in step_site before SEL trips
+- 6971 [warning] TELEMETRY ANOMALY [thermal_bus] on lifter-6 (asm-66107) at leo_freeflyer: Thermal bus overheating at 411.3K (>395K triggers avionics meltdown) — engage active coolant_loop & throttle duty_cycle
+- 6969 [warning] TELEMETRY ANOMALY [cryo_ullage] on lifter-6 (asm-66107) at leo_freeflyer: Cryogenic tank ullage self-pressurizing (262.0 kPa; relief vents >285 kPa) — raise cryocooler_kw for Carnot ZBO
+- 6968 [warning] TELEMETRY ANOMALY [thermal_bus] on lifter-6 (asm-66107) at leo_freeflyer: Thermal bus overheating at 380.2K (>395K triggers avionics meltdown) — engage active coolant_loop & throttle duty_cycle
 
 ## Open PRs
 - #48 Drop Durable entirely (Claude direct or Azure Foundry only) (loki52501)
