@@ -1,21 +1,21 @@
-# Durable Dudes status (16:30 PT, tick 7861)
+# Durable Dudes status (16:42 PT, tick 8143)
 
 Auto-generated every 10 min by Lane 1 (`python -m swarm.statuscheck`). Free reads only.
 
 | | |
 |---|---|
-| NEV | $2,773,010 (start $4,159,271, -33.3%) |
-| Rank | 63 of 128 |
-| Cash | $2,076,008 |
-| Off-Earth assets | $695,774 |
-| Revenue (power / compute) | $488,278 / $0 |
-| Leaders | 1 Banjo Aeronautics $92.9M; 2 Orbital Foundry $61.3M; 3 swarmy $28.8M |
+| NEV | $2,864,063 (start $4,159,271, -31.1%) |
+| Rank | 62 of 128 |
+| Cash | $2,171,944 |
+| Off-Earth assets | $690,890 |
+| Revenue (power / compute) | $584,238 / $0 |
+| Leaders | 1 Banjo Aeronautics $97.3M; 2 Orbital Foundry $66.3M; 3 swarmy $51.9M |
 
 ## Assets in space
-- lifter-5 `asm-55874` at leo_freeflyer: health 0.96, bus 284.1 K
-- powersat-3 `asm-61594` at leo_freeflyer: health 0.92, bus 313.2 K
-- lifter-6 `asm-66107` at leo_freeflyer: health 0.96, bus 284.1 K
-- powersat-2 `asm-66554` at leo_freeflyer: health 0.94, bus 292.8 K
+- lifter-5 `asm-55874` at leo_freeflyer: health 0.95, bus 284.4 K
+- powersat-3 `asm-61594` at leo_freeflyer: health 0.9, bus 314.2 K
+- lifter-6 `asm-66107` at leo_freeflyer: health 0.95, bus 284.4 K
+- powersat-2 `asm-66554` at leo_freeflyer: health 0.94, bus 293.2 K
 
 ## Our listings
 - `lst-41380` software_license $6000.0
@@ -37,12 +37,12 @@ Auto-generated every 10 min by Lane 1 (`python -m swarm.statuscheck`). Free read
 
 ## Agent swarm
 
-- Think loop: 41 cycles (38 hold), 7 proposals sent to the team, 1 contracts auto-accepted
+- Think loop: 43 cycles (40 hold), 7 proposals sent to the team, 1 contracts auto-accepted
 - PRs merged: 71; open: 1
 
 | Agent | Allowed | Blocked |
 |---|---|---|
-| crew | 60 | 0 |
+| crew | 65 | 0 |
 | flight | 75 | 58 |
 | industry | 60 | 32 |
 | intel | 2 | 0 |
@@ -52,27 +52,27 @@ Auto-generated every 10 min by Lane 1 (`python -m swarm.statuscheck`). Free read
 | replanner | 1 | 1 |
 | sim | 2 | 1 |
 | site | 31 | 0 |
-| strategist | 47 | 0 |
+| strategist | 49 | 0 |
 | think | 0 | 13 |
 
 ## Think loop (last decisions)
-- [think] tick 7569: build (claude-fable-5-2 via anthropic) The only move worth making is a repair of powersat-3 (asm-61594, 93% health, below the 95% gate); it assumes structural_parts remain at leo_freeflyer, where earlier repairs succeeded. No launch or new build: every econ-table row is still bloc
-- [think] tick 7693: build (claude-fable-5-2 via anthropic) The only move worth making is a second repair attempt on powersat-3 (asm-61594), still at 0.93 health and under the 95% gate; last cycle's repair shows no sim receipt, so it may fail again if structural_parts or a fabricator/shipyard_core are
 - [think] tick 7815: hold (claude-fable-5-2 via anthropic) No launch or build qualifies: the best LEO row (power_sat_5) pays back in 1685 ticks against a limit of 0.6 x 2265 = 1359, GEO is at 100% debris risk and out of our rocket's reach, every row is blocked on scarce inputs, and powersat-3 at 0.92 
+- [think] tick 7938: hold (claude-fable-5-2 via anthropic) No launch or build qualifies: the best LEO row (power_sat_5) pays back in 1757 ticks against a limit of 0.6 x 2141 = 1285, geo_ring debris risk is 100% and out of our rocket's reach, every row is blocked on scarce inputs, and powersat-3 (0.91)
+- [think] tick 8093: hold (claude-fable-5-2 via anthropic) No launch or build qualifies: the best LEO row (next power_sat_5) pays back in 1799 ticks against a limit of 0.6 x 1986 = 1192, geo_ring debris risk is 100% and out of our rocket's reach, every row is blocked on scarce inputs, and powersat-3 (
 
 ## Latest sim receipts
-- 7799: sent comms message msg-92639
-- 7798: sent comms message msg-92604
-- 7646: sent comms message msg-87204
-- 7645: sent comms message msg-87163
-- 7644: sent comms message msg-87089
+- 8135: sent comms message msg-105405
+- 8135: sent comms message msg-105406
+- 8024: sent comms message msg-101058
+- 8024: sent comms message msg-101059
+- 8024: sent comms message msg-101060
 
 ## Latest events
+- 8083 [info] Conjunction avoided at leo_freeflyer: powersat-2 (asm-66554) evaded 8.2 km/s pass (attitude dodge executed, 0% damage)
+- 7952 [info] Conjunction avoided at leo_freeflyer: powersat-2 (asm-66554) evaded 10.2 km/s pass (attitude dodge executed, 0% damage)
 - 7794 [info] Conjunction avoided at leo_freeflyer: powersat-2 (asm-66554) evaded 10.4 km/s pass (attitude dodge executed, 0% damage)
 - 7768 [warning] TELEMETRY ANOMALY [avionics_seu] on lifter-5 (asm-55874) at leo_freeflyer: SRAM EDAC uncorrected SEU count elevated (12) — command edac_scrub in step_site before SEL trips
 - 7764 [warning] TELEMETRY ANOMALY [avionics_seu] on lifter-6 (asm-66107) at leo_freeflyer: SRAM EDAC uncorrected SEU count elevated (13) — command edac_scrub in step_site before SEL trips
-- 7488 [warning] TELEMETRY ANOMALY [avionics_seu] on lifter-5 (asm-55874) at leo_freeflyer: SRAM EDAC uncorrected SEU count elevated (8) — command edac_scrub in step_site before SEL trips
-- 7477 [warning] TELEMETRY ANOMALY [avionics_seu] on lifter-6 (asm-66107) at leo_freeflyer: SRAM EDAC uncorrected SEU count elevated (8) — command edac_scrub in step_site before SEL trips
 
 ## Open PRs
 - #48 Drop Durable entirely (Claude direct or Azure Foundry only) (loki52501)
