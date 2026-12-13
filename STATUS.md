@@ -1,21 +1,18 @@
-# Durable Dudes status (16:42 PT, tick 8143)
+# Durable Dudes status (18:00 PT, tick 10024)
 
 Auto-generated every 10 min by Lane 1 (`python -m swarm.statuscheck`). Free reads only.
 
 | | |
 |---|---|
-| NEV | $2,864,063 (start $4,159,271, -31.1%) |
-| Rank | 62 of 128 |
-| Cash | $2,171,944 |
-| Off-Earth assets | $690,890 |
-| Revenue (power / compute) | $584,238 / $0 |
-| Leaders | 1 Banjo Aeronautics $97.3M; 2 Orbital Foundry $66.3M; 3 swarmy $51.9M |
+| NEV | $2,226,620 (start $4,159,271, -46.5%) |
+| Rank | 67 of 128 |
+| Cash | $2,200,609 |
+| Off-Earth assets | $24,782 |
+| Revenue (power / compute) | $613,194 / $0 |
+| Leaders | 1 swarmy $196.9M; 2 Banjo Aeronautics $123.1M; 3 Orbital Foundry $93.4M |
 
 ## Assets in space
-- lifter-5 `asm-55874` at leo_freeflyer: health 0.95, bus 284.4 K
-- powersat-3 `asm-61594` at leo_freeflyer: health 0.9, bus 314.2 K
-- lifter-6 `asm-66107` at leo_freeflyer: health 0.95, bus 284.4 K
-- powersat-2 `asm-66554` at leo_freeflyer: health 0.94, bus 293.2 K
+- none
 
 ## Our listings
 - `lst-41380` software_license $6000.0
@@ -37,7 +34,7 @@ Auto-generated every 10 min by Lane 1 (`python -m swarm.statuscheck`). Free read
 
 ## Agent swarm
 
-- Think loop: 43 cycles (40 hold), 7 proposals sent to the team, 1 contracts auto-accepted
+- Think loop: 49 cycles (46 hold), 7 proposals sent to the team, 1 contracts auto-accepted
 - PRs merged: 71; open: 1
 
 | Agent | Allowed | Blocked |
@@ -52,13 +49,13 @@ Auto-generated every 10 min by Lane 1 (`python -m swarm.statuscheck`). Free read
 | replanner | 1 | 1 |
 | sim | 2 | 1 |
 | site | 31 | 0 |
-| strategist | 49 | 0 |
+| strategist | 55 | 0 |
 | think | 0 | 13 |
 
 ## Think loop (last decisions)
-- [think] tick 7815: hold (claude-fable-5-2 via anthropic) No launch or build qualifies: the best LEO row (power_sat_5) pays back in 1685 ticks against a limit of 0.6 x 2265 = 1359, GEO is at 100% debris risk and out of our rocket's reach, every row is blocked on scarce inputs, and powersat-3 at 0.92 
-- [think] tick 7938: hold (claude-fable-5-2 via anthropic) No launch or build qualifies: the best LEO row (power_sat_5) pays back in 1757 ticks against a limit of 0.6 x 2141 = 1285, geo_ring debris risk is 100% and out of our rocket's reach, every row is blocked on scarce inputs, and powersat-3 (0.91)
-- [think] tick 8093: hold (claude-fable-5-2 via anthropic) No launch or build qualifies: the best LEO row (next power_sat_5) pays back in 1799 ticks against a limit of 0.6 x 1986 = 1192, geo_ring debris risk is 100% and out of our rocket's reach, every row is blocked on scarce inputs, and powersat-3 (
+- [think] tick 9604: hold (claude-fable-5-2 via anthropic) With 475 ticks left the payback limit is 0.6 x 475 = 285 ticks, and the best row (next power_sat_5) pays back in 1883 ticks at LEO or 811 at GEO (100% debris risk, out of our rocket's reach), with every row blocked on scarce inputs and negativ
+- [think] tick 9814: hold (claude-fable-5-2 via anthropic) With 265 ticks left the payback limit is 0.6 x 265 = 159 ticks, and the best row (next power_sat_5) pays back in 1915 ticks at LEO or 824 at GEO (100% debris risk, out of our rocket's reach), with every row blocked on scarce inputs and negativ
+- [think] tick 9971: hold (claude-fable-5-2 via anthropic) With 108 ticks left the payback limit is 0.6 x 108 = 65 ticks, and the best row (next power_sat_5) pays back in 1960 ticks at LEO or 843 at GEO (100% debris risk, out of our rocket's reach), with every row blocked on scarce inputs and negative
 
 ## Latest sim receipts
 - 8135: sent comms message msg-105405
@@ -68,11 +65,11 @@ Auto-generated every 10 min by Lane 1 (`python -m swarm.statuscheck`). Free read
 - 8024: sent comms message msg-101060
 
 ## Latest events
-- 8083 [info] Conjunction avoided at leo_freeflyer: powersat-2 (asm-66554) evaded 8.2 km/s pass (attitude dodge executed, 0% damage)
-- 7952 [info] Conjunction avoided at leo_freeflyer: powersat-2 (asm-66554) evaded 10.2 km/s pass (attitude dodge executed, 0% damage)
-- 7794 [info] Conjunction avoided at leo_freeflyer: powersat-2 (asm-66554) evaded 10.4 km/s pass (attitude dodge executed, 0% damage)
-- 7768 [warning] TELEMETRY ANOMALY [avionics_seu] on lifter-5 (asm-55874) at leo_freeflyer: SRAM EDAC uncorrected SEU count elevated (12) — command edac_scrub in step_site before SEL trips
-- 7764 [warning] TELEMETRY ANOMALY [avionics_seu] on lifter-6 (asm-66107) at leo_freeflyer: SRAM EDAC uncorrected SEU count elevated (13) — command edac_scrub in step_site before SEL trips
+- 8411 [alert] KESSLER ORBITAL COLLISION at leo_freeflyer: uncontrolled powersat-2 (asm-66554) shattered at 11.3 km/s (512 GJ) · +8.0t orbital debris, +0.0t salvage scattered
+- 8387 [alert] KESSLER ORBITAL COLLISION at leo_freeflyer: uncontrolled lifter-6 (asm-66107) shattered at 10.4 km/s (728 GJ) · +13.4t orbital debris, +2.6t salvage scattered
+- 8244 [info] Conjunction avoided at leo_freeflyer: lifter-6 (asm-66107) evaded 10.9 km/s pass (attitude dodge executed, 0% damage)
+- 8242 [warning] TELEMETRY ANOMALY [avionics_seu] on lifter-5 (asm-55874) at leo_freeflyer: SRAM EDAC uncorrected SEU count elevated (8) — command edac_scrub in step_site before SEL trips
+- 8241 [warning] TELEMETRY ANOMALY [avionics_seu] on lifter-6 (asm-66107) at leo_freeflyer: SRAM EDAC uncorrected SEU count elevated (8) — command edac_scrub in step_site before SEL trips
 
 ## Open PRs
 - #48 Drop Durable entirely (Claude direct or Azure Foundry only) (loki52501)
